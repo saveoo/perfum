@@ -2336,6 +2336,7 @@ button {
 
 @media (max-width: 780px) {
   .header-inner { gap: 8px; }
+  .site-header .header-actions > a[href="shop.html"] { display: none; }
   .hero-scent-ribbons { inset-inline-end: -10%; width: 118%; opacity: .58; }
 }
 
