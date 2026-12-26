@@ -1011,7 +1011,7 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def handle_get_product(self, product_id: str) -> None:
         with get_conn() as conn:
-            row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+            row = conn.execute("SELECT * FROM products WHERE id = ? AND archived = 0", (product_id,)).fetchone()
         if not row:
             return self.send_json({"error": "العطر غير موجود."}, 404)
         self.send_json({"product": row_to_product(row)})
@@ -1287,7 +1287,7 @@ class SajaHandler(BaseHTTPRequestHandler):
                         raise ValueError("حجم أو كمية غير صالحة.")
 
                     row = conn.execute(
-                        "SELECT id, name, price_50, price_100, stock FROM products WHERE id = ?",
+                        "SELECT id, name, price_50, price_100, stock FROM products WHERE id = ? AND archived = 0",
                         (pid,),
                     ).fetchone()
                     if not row:
@@ -2166,11 +2166,12 @@ class SajaHandler(BaseHTTPRequestHandler):
         self.send_json({"product": row_to_product(row)})
 
     def handle_delete_product(self, product_id: str) -> None:
+        # Keep historical order references intact; the legacy DELETE route now archives only.
         with get_conn() as conn:
-            cur = conn.execute("DELETE FROM products WHERE id = ?", (product_id,))
+            cur = conn.execute("UPDATE products SET archived = 1 WHERE id = ?", (product_id,))
             if cur.rowcount == 0:
                 return self.send_json({"error": "العطر غير موجود."}, 404)
-        self.send_json({"ok": True})
+        self.send_json({"ok": True, "archived": True})
 
     # ---------------- Static files ----------------
     def serve_static(self, req_path: str) -> None:
@@ -2194,7 +2195,7 @@ class SajaHandler(BaseHTTPRequestHandler):
             product_id = (parse_qs(urlparse(self.path).query).get("id") or ["saja-oud"])[0].strip()
             if re.fullmatch(r"[a-z0-9-]{1,80}", product_id):
                 with get_conn() as conn:
-                    product_row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+                    product_row = conn.execute("SELECT * FROM products WHERE id = ? AND archived = 0", (product_id,)).fetchone()
                 if product_row:
                     rendered = render_product_seo(data.decode("utf-8"), row_to_product(product_row), product_id)
                     data = rendered.encode("utf-8")
