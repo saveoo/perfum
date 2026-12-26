@@ -535,7 +535,7 @@
               <tr>
                 <td>${m.id}</td>
                 <td><strong>${esc(m.name)}</strong></td>
-                <td style="direction:ltr; text-align:right; font-size:0.84rem;">${m.phone || ""}<br/>${m.email || ""}</td>
+                <td style="direction:ltr; text-align:right; font-size:0.84rem;">${esc(m.phone || "")}<br/>${esc(m.email || "")}</td>
                 <td>${esc(m.message)}</td>
                 <td style="font-size:0.82rem; color:var(--ink-muted);">${m.createdAt.replace("T", " ").replace("Z", "")}</td>
               </tr>`).join("") : `<tr><td colspan="5" style="text-align:center; color:var(--ink-muted);">لا توجد رسائل بعد.</td></tr>`}
