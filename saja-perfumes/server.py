@@ -964,6 +964,12 @@ class SajaHandler(BaseHTTPRequestHandler):
             if self.require_admin():
                 return self.handle_admin_customer_detail(path.rsplit("/", 1)[1])
             return
+        if path == "/api/admin/staff":
+            if self.require_admin(): return self.handle_admin_staff_list()
+            return
+        if path == "/api/admin/audit-log":
+            if self.require_admin(): return self.handle_admin_audit_log()
+            return
         if path == "/api/admin/auth-events":
             if self.require_admin():
                 return self.handle_admin_auth_events()
@@ -1009,6 +1015,15 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.handle_newsletter()
         if path == "/api/admin/login":
             return self.handle_admin_login()
+        if path == "/api/admin/staff":
+            if self.require_admin(): return self.handle_admin_staff_create()
+            return
+        if path == "/api/admin/2fa/setup":
+            if self.require_admin(): return self.handle_admin_totp_setup()
+            return
+        if path == "/api/admin/2fa/verify":
+            if self.require_admin(): return self.handle_admin_totp_verify()
+            return
         if path == "/api/admin/logout":
             return self.handle_admin_logout()
         if path == "/api/admin/upload":
@@ -1031,6 +1046,9 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_PATCH(self) -> None:
         path = unquote(urlparse(self.path).path)
+        if re.fullmatch(r"/api/admin/staff/\d+", path):
+            if self.require_admin(): return self.handle_admin_staff_update(path.rsplit("/", 1)[1])
+            return
         if path.startswith("/api/admin/orders/"):
             if self.require_admin():
                 return self.handle_update_order(path.split("/", 4)[4])
