@@ -111,6 +111,9 @@
     (() => {
       const TOKEN_KEY = "saja_admin_token";
       const fmt = (n) => `${Number(n).toLocaleString("en-US")} ج.م`;
+      const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[ch]);
       const STATUS_LABELS = { new: "جديد", confirmed: "مؤكد", shipped: "تم الشحن", delivered: "تم التوصيل", cancelled: "ملغي" };
 
       const loginView = document.getElementById("login-view");
@@ -186,12 +189,12 @@
           </style></head><body>
           <h1>دار سَجَى للعطور</h1><p class="muted">فاتورة / بوليصة شحن — طلب #${o.id} — ${o.createdAt.replace("T"," ").replace("Z","")}</p>
           <hr/>
-          <p><strong>العميل:</strong> ${o.name}<br/><strong>الموبايل:</strong> ${o.phone}<br/><strong>العنوان:</strong> ${o.governorate} — ${o.address}${o.notes ? `<br/><strong>ملاحظات:</strong> ${o.notes}` : ""}</p>
+          <p><strong>العميل:</strong> ${esc(o.name)}<br/><strong>الموبايل:</strong> ${esc(o.phone)}<br/><strong>العنوان:</strong> ${esc(o.governorate)} — ${esc(o.address)}${o.notes ? `<br/><strong>ملاحظات:</strong> ${esc(o.notes)}` : ""}</p>
           <table><thead><tr><th>المنتج</th><th>الحجم</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
-          <tbody>${o.items.map((i)=>`<tr><td>${i.name}</td><td>${i.size} مل</td><td>${i.qty}</td><td>${fmt(i.unitPrice)}</td><td>${fmt(i.lineTotal)}</td></tr>`).join("")}</tbody></table>
+          <tbody>${o.items.map((i)=>`<tr><td>${esc(i.name)}</td><td>${i.size} مل</td><td>${i.qty}</td><td>${fmt(i.unitPrice)}</td><td>${fmt(i.lineTotal)}</td></tr>`).join("")}</tbody></table>
           <div class="totals">
             <div><span>الإجمالي الفرعي</span><span>${fmt(o.subtotal)}</span></div>
-            ${o.discountAmount ? `<div><span>خصم (${o.discountCode})</span><span>− ${fmt(o.discountAmount)}</span></div>` : ""}
+            ${o.discountAmount ? `<div><span>خصم (${esc(o.discountCode)})</span><span>− ${fmt(o.discountAmount)}</span></div>` : ""}
             <div><span>الشحن</span><span>${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</span></div>
             <div class="grand"><span>المطلوب عند الاستلام</span><span>${fmt(o.total)}</span></div>
           </div>
@@ -227,10 +230,10 @@
             <tbody>${orders.map((o) => `
               <tr>
                 <td>#${o.id}</td>
-                <td><strong>${o.name}</strong><br/><span style="color:var(--ink-muted); direction:ltr; display:inline-block;">${o.phone}</span></td>
-                <td>${o.governorate}<br/><small style="color:var(--ink-muted);">${o.address}</small></td>
-                <td>${o.items.map((i) => `${i.name} (${i.size} مل × ${i.qty})`).join("<br/>")}</td>
-                <td><strong>${fmt(o.total)}</strong>${o.discountAmount ? `<br/><small style="color:var(--success);">خصم ${o.discountCode}: −${fmt(o.discountAmount)}</small>` : ""}<br/><small style="color:var(--ink-muted);">شحن: ${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</small></td>
+                <td><strong>${esc(o.name)}</strong><br/><span style="color:var(--ink-muted); direction:ltr; display:inline-block;">${esc(o.phone)}</span></td>
+                <td>${esc(o.governorate)}<br/><small style="color:var(--ink-muted);">${esc(o.address)}</small></td>
+                <td>${o.items.map((i) => `${esc(i.name)} (${i.size} مل × ${i.qty})`).join("<br/>")}</td>
+                <td><strong>${fmt(o.total)}</strong>${o.discountAmount ? `<br/><small style="color:var(--success);">خصم ${esc(o.discountCode)}: −${fmt(o.discountAmount)}</small>` : ""}<br/><small style="color:var(--ink-muted);">شحن: ${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</small></td>
                 <td><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
                 <td><button type="button" class="btn btn-ghost" data-print-order="${o.id}" style="min-height:34px; padding-inline:10px; font-size:0.82rem;">طباعة</button></td>
                 <td style="font-size:0.82rem; color:var(--ink-muted);">${o.createdAt.replace("T", " ").replace("Z", "")}</td>
@@ -241,7 +244,7 @@
           downloadCsv(
             "saja-orders.csv",
             ["رقم الطلب", "العميل", "الموبايل", "المحافظة", "العنوان", "المنتجات", "الفرعي", "الخصم", "الشحن", "الإجمالي", "الحالة", "التاريخ"],
-            orders.map((o) => [o.id, o.name, o.phone, o.governorate, o.address, o.items.map((i) => `${i.name} (${i.size}مل × ${i.qty})`).join(" | "), o.subtotal, o.discountAmount, o.shippingFee, o.total, STATUS_LABELS[o.status] || o.status, o.createdAt])
+            orders.map((o) => [o.id, o.name, o.phone, o.governorate, o.address, o.items.map((i) => `${esc(i.name)} (${i.size}مل × ${i.qty})`).join(" | "), o.subtotal, o.discountAmount, o.shippingFee, o.total, STATUS_LABELS[o.status] || o.status, o.createdAt])
           );
         });
         tabContent.querySelectorAll("[data-print-order]").forEach((btn) => {
@@ -278,15 +281,15 @@
             <thead><tr><th>الصورة</th><th>العطر</th><th>الفئة</th><th>50 مل</th><th>100 مل</th><th>المخزون</th><th>إجراء</th></tr></thead>
             <tbody>${cachedProducts.map((p) => `
               <tr>
-                <td><img src="${p.image}" alt="${p.name}" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid var(--line);" /></td>
-                <td><strong>${p.name}</strong><br/><small style="color:var(--ink-muted);">${p.id}${p.badge ? ` • ${p.badge}` : ""}</small></td>
-                <td>${p.family}</td>
+                <td><img src="${esc(p.image)}" alt="${esc(p.name)}" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid var(--line);" /></td>
+                <td><strong>${esc(p.name)}</strong><br/><small style="color:var(--ink-muted);">${esc(p.id)}${p.badge ? ` • ${esc(p.badge)}` : ""}</small></td>
+                <td>${esc(p.family)}</td>
                 <td>${fmt(p.prices["50"])}</td>
                 <td>${fmt(p.prices["100"])}</td>
                 <td style="font-weight:600; color:${p.stock <= 0 ? "var(--danger)" : "inherit"};">${p.stock}</td>
                 <td style="display:flex; gap:6px;">
-                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem;" data-edit-prod="${p.id}">تعديل</button>
-                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-prod="${p.id}">حذف</button>
+                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem;" data-edit-prod="${esc(p.id)}">تعديل</button>
+                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-prod="${esc(p.id)}">حذف</button>
                 </td>
               </tr>`).join("")}
             </tbody>
@@ -384,10 +387,10 @@
             <thead><tr><th>الكود</th><th>الخصم</th><th>تاريخ الإنشاء</th><th>إجراء</th></tr></thead>
             <tbody>${coupons.length ? coupons.map((c) => `
               <tr>
-                <td><strong style="direction:ltr; display:inline-block;">${c.code}</strong></td>
+                <td><strong style="direction:ltr; display:inline-block;">${esc(c.code)}</strong></td>
                 <td>${c.percent}%</td>
                 <td style="font-size:0.82rem; color:var(--ink-muted);">${c.createdAt.replace("T", " ").replace("Z", "")}</td>
-                <td><button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-coupon="${c.code}">حذف</button></td>
+                <td><button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-coupon="${esc(c.code)}">حذف</button></td>
               </tr>`).join("") : `<tr><td colspan="4" style="text-align:center; color:var(--ink-muted);">لا توجد أكواد خصم.</td></tr>`}
             </tbody>
           </table></div>`;
@@ -413,9 +416,9 @@
             <tbody>${messages.length ? messages.map((m) => `
               <tr>
                 <td>${m.id}</td>
-                <td><strong>${m.name}</strong></td>
+                <td><strong>${esc(m.name)}</strong></td>
                 <td style="direction:ltr; text-align:right; font-size:0.84rem;">${m.phone || ""}<br/>${m.email || ""}</td>
-                <td>${m.message}</td>
+                <td>${esc(m.message)}</td>
                 <td style="font-size:0.82rem; color:var(--ink-muted);">${m.createdAt.replace("T", " ").replace("Z", "")}</td>
               </tr>`).join("") : `<tr><td colspan="5" style="text-align:center; color:var(--ink-muted);">لا توجد رسائل بعد.</td></tr>`}
             </tbody>
@@ -430,10 +433,10 @@
             <tbody>${reviews.length ? reviews.map((r) => `
               <tr>
                 <td>${r.id}</td>
-                <td>${r.productName}</td>
-                <td><strong>${r.author}</strong></td>
+                <td>${esc(r.productName)}</td>
+                <td><strong>${esc(r.author)}</strong></td>
                 <td style="color:var(--accent);">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</td>
-                <td>${r.comment}</td>
+                <td>${esc(r.comment)}</td>
                 <td><button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-review="${r.id}">حذف</button></td>
               </tr>`).join("") : `<tr><td colspan="6" style="text-align:center; color:var(--ink-muted);">لا توجد تقييمات بعد.</td></tr>`}
             </tbody>
@@ -452,18 +455,18 @@
         const { settings: s } = await res.json();
         tabContent.innerHTML = `
           <form id="settings-form" style="background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); padding:24px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px;">
-            <label class="field"><span>اسم الدار</span><input name="brand_name" value="${s.brand_name}" /></label>
-            <label class="field"><span>الوصف الفرعي بجانب الاسم</span><input name="brand_sub" value="${s.brand_sub}" /></label>
-            <label class="field" style="grid-column:1 / -1;"><span>شريط إعلان أعلى الموقع (اتركه فارغاً لإخفائه)</span><input name="announcement" value="${s.announcement}" placeholder="مثال: خصم 10% بكود SAJA10 لفترة محدودة" /></label>
-            <label class="field"><span>سطر أعلى عنوان الرئيسية</span><input name="hero_note" value="${s.hero_note}" /></label>
+            <label class="field"><span>اسم الدار</span><input name="brand_name" value="${esc(s.brand_name)}" /></label>
+            <label class="field"><span>الوصف الفرعي بجانب الاسم</span><input name="brand_sub" value="${esc(s.brand_sub)}" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>شريط إعلان أعلى الموقع (اتركه فارغاً لإخفائه)</span><input name="announcement" value="${esc(s.announcement)}" placeholder="مثال: خصم 10% بكود SAJA10 لفترة محدودة" /></label>
+            <label class="field"><span>سطر أعلى عنوان الرئيسية</span><input name="hero_note" value="${esc(s.hero_note)}" /></label>
             <label class="field"><span>تغيير صورة الهيرو الرئيسية (اختياري)</span><input name="heroImageFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-            <label class="field" style="grid-column:1 / -1;"><span>عنوان الرئيسية (Hero)</span><input name="hero_title" value="${s.hero_title}" /></label>
-            <label class="field" style="grid-column:1 / -1;"><span>وصف الرئيسية</span><textarea name="hero_desc" rows="3">${s.hero_desc}</textarea></label>
-            <label class="field"><span>حد الشحن المجاني (ج.م)</span><input name="free_shipping_threshold" type="number" min="0" value="${s.free_shipping_threshold}" /></label>
-            <label class="field"><span>رسوم الشحن العادية (ج.م)</span><input name="shipping_fee" type="number" min="0" value="${s.shipping_fee}" /></label>
-            <label class="field"><span>رقم واتساب (مثال: 201001234567)</span><input name="whatsapp" value="${s.whatsapp}" style="direction:ltr; text-align:left;" /></label>
-            <label class="field"><span>البريد الإلكتروني للتواصل</span><input name="email" type="email" value="${s.email}" style="direction:ltr; text-align:left;" /></label>
-            <label class="field" style="grid-column:1 / -1;"><span>جملة الفوتر</span><input name="footer_tagline" value="${s.footer_tagline}" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>عنوان الرئيسية (Hero)</span><input name="hero_title" value="${esc(s.hero_title)}" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>وصف الرئيسية</span><textarea name="hero_desc" rows="3">${esc(s.hero_desc)}</textarea></label>
+            <label class="field"><span>حد الشحن المجاني (ج.م)</span><input name="free_shipping_threshold" type="number" min="0" value="${esc(s.free_shipping_threshold)}" /></label>
+            <label class="field"><span>رسوم الشحن العادية (ج.م)</span><input name="shipping_fee" type="number" min="0" value="${esc(s.shipping_fee)}" /></label>
+            <label class="field"><span>رقم واتساب (مثال: 201001234567)</span><input name="whatsapp" value="${esc(s.whatsapp)}" style="direction:ltr; text-align:left;" /></label>
+            <label class="field"><span>البريد الإلكتروني للتواصل</span><input name="email" type="email" value="${esc(s.email)}" style="direction:ltr; text-align:left;" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>جملة الفوتر</span><input name="footer_tagline" value="${esc(s.footer_tagline)}" /></label>
             <div style="grid-column:1 / -1; display:flex; align-items:center; gap:14px;">
               <button type="submit" class="btn btn-primary">حفظ إعدادات الموقع</button>
               <span id="settings-fb" class="form-feedback" style="margin:0;"></span>
@@ -510,7 +513,7 @@
           <div class="table-wrap"><table>
             <thead><tr><th>#</th><th>البريد الإلكتروني</th><th>تاريخ الاشتراك</th></tr></thead>
             <tbody>${subscribers.length ? subscribers.map((s) => `
-              <tr><td>${s.id}</td><td style="direction:ltr; text-align:right;">${s.email}</td><td>${s.createdAt.replace("T", " ").replace("Z", "")}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center; color:var(--ink-muted);">لا يوجد مشتركون بعد.</td></tr>`}
+              <tr><td>${s.id}</td><td style="direction:ltr; text-align:right;">${esc(s.email)}</td><td>${s.createdAt.replace("T", " ").replace("Z", "")}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center; color:var(--ink-muted);">لا يوجد مشتركون بعد.</td></tr>`}
             </tbody>
           </table></div>`;
         const exp = document.getElementById("export-nl-csv");
