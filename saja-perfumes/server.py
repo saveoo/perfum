@@ -112,7 +112,7 @@ def render_product_seo(document: str, product: dict, product_id: str) -> str:
     set_meta(r'(<meta\s+name="twitter:description"\s+content=")[^"]*(")', meta_description)
     set_meta(r'(<meta\s+name="twitter:image"\s+content=")[^"]*(")', image_url)
 
-    schema_json = json.dumps(schema, ensure_ascii=False).replace("</", "<\\\\/")
+    schema_json = json.dumps(schema, ensure_ascii=False).replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
     script = f'<script id="product-jsonld" type="application/ld+json">{schema_json}</script>'
     if "</head>" in document and 'id="product-jsonld"' not in document:
         document = document.replace("</head>", script + "</head>", 1)
