@@ -555,7 +555,7 @@ def build_dashboard_summary(conn: sqlite3.Connection, now: datetime | None = Non
     messages_count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
     newsletter_count = conn.execute("SELECT COUNT(*) FROM newsletter").fetchone()[0]
     recent_rows = conn.execute(
-        "SELECT id, customer_name, total, status, created_at FROM orders ORDER BY id DESC LIMIT 6"
+        "SELECT id, customer_name, total, status, created_at FROM orders WHERE status IN ('new', 'confirmed') ORDER BY id DESC LIMIT 6"
     ).fetchall()
 
     active_orders = int(totals["active_orders"] or 0)
