@@ -578,6 +578,11 @@
     const revForm = document.getElementById("review-form");
     const revFb = document.getElementById("review-feedback");
 
+    const reviewAccess = document.getElementById("review-access-message");
+    const escapeReviewText = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[ch]);
+
     async function loadReviews() {
       if (!revList || !revSummary) return;
       try {
@@ -586,18 +591,29 @@
         const list = data.reviews || [];
         revSummary.textContent = list.length
           ? `متوسط التقييم: ${data.average} / 5 (${data.count} تقييم)`
-          : "لا توجد تقييمات بعد — كن أول من يشارك تجربته.";
-        revList.innerHTML = list
-          .map((r) => `
-            <article style="background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); padding:16px 18px;">
-              <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
-                <strong>${r.author}</strong>
-                <span style="color:var(--accent);">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</span>
+          : "لا توجد تقييمات بعد.";
+        revList.innerHTML = list.map((r) => `
+          <article class="review-card">
+            <div class="review-card-head">
+              <div>
+                <strong>${escapeReviewText(r.author)}</strong>
+                ${r.verifiedPurchase ? '<span class="verified-purchase">مشتري موثّق</span>' : ""}
               </div>
-              <p style="margin:0; color:var(--ink-muted); font-size:0.94rem;">${r.comment}</p>
-            </article>
-          `)
-          .join("");
+              <span class="review-stars">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</span>
+            </div>
+            <p>${escapeReviewText(r.comment)}</p>
+          </article>
+        `).join("");
+        if (revForm) revForm.hidden = !data.canReview;
+        if (reviewAccess) {
+          reviewAccess.hidden = Boolean(data.canReview);
+          reviewAccess.innerHTML = data.canReview ? "" : `
+            <p>${escapeReviewText(data.reviewMessage || "التقييم متاح فقط للعملاء الذين استلموا هذا العطر.")}</p>
+            ${data.reviewMessage && data.reviewMessage.includes("سجّل الدخول")
+              ? '<a class="btn btn-primary" href="account.html">تسجيل الدخول</a>'
+              : '<a class="btn btn-ghost" href="account.html">حسابي وطلباتي</a>'}
+          `;
+        }
       } catch {
         revSummary.textContent = "تعذّر تحميل التقييمات حالياً.";
       }
@@ -611,7 +627,6 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            author: revForm.author.value,
             rating: Number(revForm.rating.value),
             comment: revForm.comment.value
           })
@@ -622,10 +637,10 @@
           revFb.className = "form-feedback is-error";
           return;
         }
-        revFb.textContent = "شكراً لك! تم إضافة تقييمك.";
+        revFb.textContent = "شكراً لك! تم اعتماد تقييمك كمشتري موثّق.";
         revFb.className = "form-feedback is-success";
         revForm.reset();
-        loadReviews();
+        await loadReviews();
       });
     }
     loadReviews();
@@ -1214,6 +1229,15 @@
     }
     render();
   }
+
+  document.querySelectorAll(".main-nav").forEach((nav) => {
+    if (!nav.querySelector('a[href="account.html"]')) {
+      const accountLink = document.createElement("a");
+      accountLink.href = "account.html";
+      accountLink.textContent = "حسابي";
+      nav.appendChild(accountLink);
+    }
+  });
 
   // Boot (sync live catalog and site settings from backend API if running)
   async function boot() {
