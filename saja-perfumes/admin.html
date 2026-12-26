@@ -559,7 +559,11 @@
       }
 
       function downloadCsv(filename, headers, rows) {
-        const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const esc = (v) => {
+          let value = String(v ?? "");
+          if (/^[=+\\-@\\t\\r]/.test(value)) value = "'" + value;
+          return '"' + value.replace(/"/g, '""') + '"';
+        };
         const csv = "\uFEFF" + [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\r\n");
         const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
         const url = URL.createObjectURL(blob);
