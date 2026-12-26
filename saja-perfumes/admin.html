@@ -547,7 +547,7 @@
                 <td>${esc(o.governorate)}<br/><small style="color:var(--ink-muted);">${esc(o.address)}</small></td>
                 <td>${o.items.map((i) => `${esc(i.name)} (${i.size} مل × ${i.qty})`).join("<br/>")}</td>
                 <td><strong>${fmt(o.total)}</strong>${o.discountAmount ? `<br/><small style="color:var(--success);">خصم ${esc(o.discountCode)}: −${fmt(o.discountAmount)}</small>` : ""}<br/><small style="color:var(--ink-muted);">شحن: ${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</small></td>
-                <td><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
+                <td><span class="status-badge status-${esc(o.status)}" data-status-badge="${o.id}">${esc(STATUS_LABELS[o.status] || o.status)}</span><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
                 <td><button type="button" class="btn btn-ghost" data-print-order="${o.id}" style="min-height:34px; padding-inline:10px; font-size:0.82rem;">طباعة</button></td>
                 <td style="font-size:0.82rem; color:var(--ink-muted);">${fmtDate(o.createdAt)}</td>
               </tr>`).join("")}
@@ -578,7 +578,7 @@
             feedback.textContent = "جارٍ الحفظ…"; feedback.setAttribute("role", "status");
             try {
               await api(`/api/admin/orders/${sel.dataset.orderStatus}`, { method: "PATCH", body: JSON.stringify({ status: next }) });
-              sel.dataset.previousStatus = next; feedback.textContent = "تم الحفظ ✓"; feedback.className = "order-status-feedback is-success"; loadSummary();
+              sel.dataset.previousStatus = next; tabContent.querySelectorAll(`[data-status-badge="${sel.dataset.orderStatus}"]`).forEach((badge) => { badge.className = `status-badge status-${next}`; badge.textContent = STATUS_LABELS[next] || next; }); feedback.textContent = "تم الحفظ ✓"; feedback.className = "order-status-feedback is-success"; loadSummary();
             } catch (err) {
               sel.value = previous; feedback.textContent = err.message === "Unauthorized" ? "انتهت الجلسة." : (err.message || "تعذّر حفظ الحالة."); feedback.className = "order-status-feedback is-error";
             } finally { sel.disabled = false; }
@@ -838,6 +838,7 @@
             </div>
           </form>`;
         const settingsForm = document.getElementById("settings-form");
+        enhanceFilePickers(settingsForm);
         const saveBar = settingsForm.querySelector("#settings-fb").parentElement;
         const labels = new Map([...settingsForm.querySelectorAll(":scope > label")].map((label) => [label.querySelector("input,textarea,select")?.name, label]));
         settingsForm.innerHTML = "";
