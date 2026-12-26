@@ -16,6 +16,30 @@
     .kpi-card span { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bottom: 6px; }
     .kpi-card strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
     .admin-tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .admin-layout { display:grid; grid-template-columns:220px minmax(0,1fr); gap:24px; align-items:start; }
+    .admin-sidebar { position:sticky; top:92px; display:flex; flex-direction:column; gap:6px; padding:12px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); }
+    .admin-sidebar .filter-tab { min-height:44px; text-align:right; padding:10px 14px; border:0; border-radius:var(--radius-sm); background:transparent; font:inherit; cursor:pointer; }
+    .admin-sidebar .filter-tab.is-active { background:var(--accent-soft); color:var(--ink); font-weight:700; }
+    .admin-content { min-width:0; }
+    .mobile-nav-toggle,.admin-nav-backdrop { display:none; }
+    .admin-view { min-width:0; }
+    .order-cards { display:none; }
+    .order-card { display:grid; gap:10px; padding:16px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); }
+    .order-card-head,.order-card-meta,.order-card-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+    .order-card-total { font-size:1.1rem; font-weight:700; }
+    .status-badge { display:inline-flex; align-items:center; padding:4px 9px; border-radius:999px; font-size:.76rem; font-weight:700; white-space:nowrap; background:var(--surface-subtle); color:var(--ink); }
+    .status-badge.status-new { background:#f5ead7; color:#79551e; }
+    .status-badge.status-confirmed { background:#e7edf5; color:#365579; }
+    .status-badge.status-shipped { background:#e9e5f2; color:#59447c; }
+    .status-badge.status-delivered { background:#e5efe8; color:#2f6b47; }
+    .status-badge.status-cancelled { background:#f4e7e4; color:#9b3b2e; }
+    .products-workspace { display:flex; flex-direction:column; gap:16px; }
+    .product-add-panel { order:2; }
+    .product-list-panel { order:1; }
+    .file-picker { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+    .file-picker input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+    .file-picker button { border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface); padding:8px 12px; font:inherit; cursor:pointer; }
+    .file-picker-preview { max-width:100%; width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
     .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.9rem; }
     th, td { padding: 12px 14px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -93,6 +117,16 @@
     .order-status-feedback.is-success { color:var(--success); }
     .order-status-feedback.is-error { color:var(--danger); }
     @media (max-width:1100px) { .kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media (max-width:760px) {
+      .admin-layout { display:block; }
+      .mobile-nav-toggle { display:inline-flex; margin-bottom:14px; }
+      .admin-sidebar { position:fixed; z-index:100; top:0; bottom:0; right:0; width:min(280px,85vw); border-radius:0; overflow-y:auto; transform:translateX(110%); transition:transform 180ms ease; }
+      .admin-sidebar.is-open { transform:translateX(0); }
+      .admin-nav-backdrop:not([hidden]) { display:block; position:fixed; inset:0; z-index:99; border:0; background:rgba(28,26,23,.42); }
+      .table-wrap.order-table { display:none; }
+      .order-cards { display:grid; gap:10px; }
+    }
+    @media (prefers-reduced-motion:reduce) { .admin-sidebar { transition:none; } }
     @media (max-width:760px) { .dashboard-insights { grid-template-columns:1fr; } .dashboard-head { align-items:flex-start; flex-direction:column; } .dashboard-tools { width:100%; justify-content:space-between; } }
     @media (max-width:520px) { .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .kpi-card { padding:13px; } .kpi-card strong { font-size:1.15rem; } .dashboard-panel { padding:15px; } .sales-axis { font-size:.62rem; } }
 
@@ -169,23 +203,32 @@
     </section>
 
     <section id="dashboard-view" hidden>
-      <div class="dashboard-head">
-        <div><p class="dashboard-kicker">دار سَجَى · لوحة الإدارة</p><h1>نظرة عامة</h1></div>
-        <div class="dashboard-tools"><span id="summary-updated">—</span><button type="button" id="refresh-dashboard">تحديث البيانات</button></div>
+      <div class="admin-layout">
+        <aside class="admin-sidebar" id="admin-sidebar" aria-label="أقسام لوحة الإدارة">
+          <button type="button" class="filter-tab is-active" data-tab="overview">نظرة عامة</button>
+          <button type="button" class="filter-tab" data-tab="orders">الطلبات</button>
+          <button type="button" class="filter-tab" data-tab="products">المنتجات</button>
+          <button type="button" class="filter-tab" data-tab="coupons">أكواد الخصم</button>
+          <button type="button" class="filter-tab" data-tab="reviews">التقييمات</button>
+          <button type="button" class="filter-tab" data-tab="messages">رسائل التواصل</button>
+          <button type="button" class="filter-tab" data-tab="newsletter">النشرة البريدية</button>
+          <button type="button" class="filter-tab" data-tab="auth-events">سجل الأمان</button>
+          <button type="button" class="filter-tab" data-tab="settings">إعدادات الموقع</button>
+        </aside>
+        <div class="admin-content">
+          <button type="button" id="mobile-nav-toggle" class="btn btn-ghost mobile-nav-toggle" aria-expanded="false" aria-controls="admin-sidebar">الأقسام</button>
+          <section id="overview-view" class="admin-view">
+            <div class="dashboard-head">
+              <div><p class="dashboard-kicker">دار سَجَى · لوحة الإدارة</p><h1>نظرة عامة</h1></div>
+              <div class="dashboard-tools"><span id="summary-updated">—</span><button type="button" id="refresh-dashboard">تحديث البيانات</button></div>
+            </div>
+            <div class="kpi-grid" id="kpi-grid"></div>
+            <div class="dashboard-insights" id="dashboard-insights" aria-live="polite"></div>
+          </section>
+          <section id="work-view" class="admin-view" hidden><div id="tab-content"></div></section>
+        </div>
       </div>
-      <div class="kpi-grid" id="kpi-grid"></div>
-      <div class="dashboard-insights" id="dashboard-insights" aria-live="polite"></div>
-      <div class="admin-tabs">
-        <button type="button" class="filter-tab is-active" data-tab="orders">الطلبات</button>
-        <button type="button" class="filter-tab" data-tab="products">المنتجات</button>
-        <button type="button" class="filter-tab" data-tab="coupons">أكواد الخصم</button>
-        <button type="button" class="filter-tab" data-tab="reviews">التقييمات</button>
-        <button type="button" class="filter-tab" data-tab="messages">رسائل التواصل</button>
-        <button type="button" class="filter-tab" data-tab="newsletter">النشرة البريدية</button>
-        <button type="button" class="filter-tab" data-tab="auth-events">سجل الأمان</button>
-        <button type="button" class="filter-tab" data-tab="settings">إعدادات الموقع</button>
-      </div>
-      <div id="tab-content"></div>
+      <button type="button" id="admin-nav-backdrop" class="admin-nav-backdrop" aria-label="إغلاق القائمة" hidden></button>
     </section>
   </main>
 
@@ -241,7 +284,8 @@
       const summaryUpdated = document.getElementById("summary-updated");
       const editBackdrop = document.getElementById("edit-backdrop");
       const editForm = document.getElementById("edit-form");
-      let activeTab = "orders";
+      let activeTab = "overview";
+      let renderedTab = "";
       let cachedProducts = [];
 
       const getToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
@@ -270,7 +314,13 @@
       }
 
       function showLogin() { loginView.hidden = false; dashView.hidden = true; logoutBtn.hidden = true; }
-      function showDash() { loginView.hidden = true; dashView.hidden = false; logoutBtn.hidden = false; loadSummary(); loadTab(activeTab); }
+      function showDash() {
+        loginView.hidden = true; dashView.hidden = false; logoutBtn.hidden = false;
+        const requested = location.hash.replace(/^#/, "");
+        const allowed = ["overview","orders","products","coupons","reviews","messages","newsletter","auth-events","settings"];
+        activeTab = allowed.includes(requested) ? requested : "overview";
+        loadTab(activeTab);
+      }
 
       function renderSalesChart(s) {
         const current = s.dailySales || [];
@@ -378,8 +428,21 @@
 
       async function loadTab(tab) {
         activeTab = tab;
-        document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
-        const hadContent = Boolean(tabContent.innerHTML.trim());
+        const allowed = ["overview","orders","products","coupons","reviews","messages","newsletter","auth-events","settings"];
+        if (!allowed.includes(tab)) tab = "overview";
+        if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+        document.querySelectorAll("[data-tab]").forEach((b) => {
+          const active = b.dataset.tab === tab;
+          b.classList.toggle("is-active", active);
+          if (active) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
+        });
+        const overviewView = document.getElementById("overview-view");
+        const workView = document.getElementById("work-view");
+        overviewView.hidden = tab !== "overview";
+        workView.hidden = tab === "overview";
+        closeAdminNav();
+        if (tab === "overview") { renderedTab = "overview"; await loadSummary(); return; }
+        const hadContent = renderedTab === tab && Boolean(tabContent.innerHTML.trim());
         const loading = document.createElement("p");
         loading.id = "tab-load-state"; loading.className = "dashboard-panel-note"; loading.setAttribute("role", "status"); loading.textContent = "جارٍ تحميل البيانات…";
         if (hadContent) tabContent.prepend(loading); else tabContent.innerHTML = `<div class="dashboard-panel" role="status">جارٍ تحميل البيانات…</div>`;
@@ -392,6 +455,7 @@
           else if (tab === "auth-events") await renderAuthEvents();
           else if (tab === "settings") await renderSettings();
           else await renderNewsletter();
+          renderedTab = tab;
         } catch (err) {
           if (err.message === "Unauthorized") return;
           const message = esc(err.message || "تحقق من اتصال الخادم ثم أعد المحاولة.");
@@ -401,6 +465,12 @@
           return;
         }
         tabContent.querySelector("#tab-load-state")?.remove();
+      }
+
+      function closeAdminNav() {
+        document.getElementById("admin-sidebar").classList.remove("is-open");
+        document.getElementById("mobile-nav-toggle").setAttribute("aria-expanded","false");
+        document.getElementById("admin-nav-backdrop").hidden = true;
       }
 
       async function renderOrders() {
@@ -413,7 +483,15 @@
           <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
             <button type="button" class="btn btn-ghost" id="export-orders-csv" style="min-height:38px; padding-inline:14px; font-size:0.86rem;">تصدير CSV (Excel)</button>
           </div>
-          <div class="table-wrap"><table>
+          <div class="order-cards">${orders.map((o) => `
+            <article class="order-card">
+              <div class="order-card-head"><strong>طلب #${o.id}</strong><span class="status-badge status-${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></div>
+              <div><strong>${esc(o.name)}</strong><br><span style="direction:ltr;display:inline-block;color:var(--ink-muted)">${esc(o.phone)}</span></div>
+              <div class="order-card-meta"><span class="order-card-total">${fmt(o.total)}</span><span>${esc(o.governorate)}</span></div>
+              <label class="field"><span>حالة الطلب</span><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k,v]) => `<option value="${k}" ${o.status===k?"selected":""}>${v}</option>`).join("")}</select></label>
+              <div class="order-card-actions"><button type="button" class="btn btn-ghost" data-print-order="${o.id}">طباعة الفاتورة</button><small>${fmtDate(o.createdAt)}</small></div>
+            </article>`).join("")}</div>
+          <div class="table-wrap order-table"><table>
             <thead><tr><th>#</th><th>العميل</th><th>العنوان</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>فاتورة</th><th>التاريخ</th></tr></thead>
             <tbody>${orders.map((o) => `
               <tr>
@@ -775,6 +853,20 @@
         }
       });
       document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => loadTab(btn.dataset.tab)));
+      document.getElementById("mobile-nav-toggle").addEventListener("click", () => {
+        const sidebar = document.getElementById("admin-sidebar");
+        const open = !sidebar.classList.contains("is-open");
+        sidebar.classList.toggle("is-open", open);
+        document.getElementById("mobile-nav-toggle").setAttribute("aria-expanded", String(open));
+        document.getElementById("admin-nav-backdrop").hidden = !open;
+        if (open) sidebar.querySelector("[data-tab].is-active")?.focus();
+      });
+      document.getElementById("admin-nav-backdrop").addEventListener("click", closeAdminNav);
+      window.addEventListener("hashchange", () => {
+        const tab = location.hash.replace(/^#/, "");
+        if (tab && tab !== activeTab) loadTab(tab);
+      });
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeAdminNav(); });
       document.getElementById("refresh-dashboard").addEventListener("click", loadSummary);
       if (getToken()) showDash(); else showLogin();
     })();
