@@ -122,6 +122,20 @@ class AdminMigrationTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM order_status_history WHERE order_id = 41").fetchone()[0], 1)
 
 
+class CouponEligibilityTests(unittest.TestCase):
+    def test_coupon_requires_active_unexpired_and_remaining_uses(self):
+        base = {"active": 1, "expires_at": "2026-12-31", "usage_limit": 3}
+        self.assertTrue(server.coupon_is_usable(base, 2, "2026-12-27"))
+        self.assertFalse(server.coupon_is_usable(base, 3, "2026-12-27"))
+        self.assertFalse(server.coupon_is_usable(base, 0, "2027-01-01"))
+        paused = {**base, "active": 0}
+        self.assertFalse(server.coupon_is_usable(paused, 0, "2026-12-27"))
+
+    def test_zero_usage_limit_means_unlimited(self):
+        coupon = {"active": 1, "expires_at": "", "usage_limit": 0}
+        self.assertTrue(server.coupon_is_usable(coupon, 999999, "2026-12-27"))
+
+
 class CairoDateRangeTests(unittest.TestCase):
     def test_inclusive_cairo_day_maps_to_utc_half_open_interval(self):
         start, end = server.cairo_date_bounds("2026-12-27", "2026-12-27")
