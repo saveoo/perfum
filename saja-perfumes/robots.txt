@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /admin.html
+Disallow: /checkout.html
+Disallow: /track.html
+Disallow: /api/
 
-Sitemap: http://nl-ams04.altare.global:27574/sitemap.xml
+Sitemap: https://perfum.go.altare.global/sitemap.xml
