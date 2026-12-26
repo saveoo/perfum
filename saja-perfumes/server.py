@@ -227,6 +227,9 @@ def init_db() -> None:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+
+            CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
+            CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock);
             """
         )
         # Safe migrations for pre-existing saja.db
