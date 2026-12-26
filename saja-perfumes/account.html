@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حسابي — سَجَى</title>
+  <meta name="description" content="حسابك وطلباتك وتقييمات مشترياتك من دار سَجَى للعطور." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@dawod/thmanyah-font-web/index.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <meta name="robots" content="noindex, nofollow" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="سَجَى - الصفحة الرئيسية">
+        <span class="brand-name">سَجَى</span><span class="brand-sub">دار عطور</span>
+      </a>
+      <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a href="index.html">الرئيسية</a>
+        <a href="shop.html">المجموعة</a>
+        <a href="track.html">تتبّع طلبك</a>
+        <a href="about.html">قصتنا</a>
+        <a href="account.html" aria-current="page">حسابي</a>
+      </nav>
+      <a href="shop.html" class="btn btn-ghost" style="min-height:38px;padding-inline:14px;font-size:.88rem;">متابعة التسوق</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-head">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="مسار التنقل">
+          <a href="index.html">الرئيسية</a><span>/</span><span aria-current="page">حسابي</span>
+        </nav>
+        <h1 class="page-title">حسابك في سَجَى</h1>
+        <p class="section-sub">طلباتك وتقييماتك الموثّقة في مكان واحد.</p>
+      </div>
+    </section>
+    <section class="section" style="padding-top:36px;">
+      <div class="container account-shell" id="account-root">
+        <div class="account-panel"><p class="account-note">جارٍ تحميل حسابك...</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand"><span class="brand-name">سَجَى</span><p>دار عطور نيش معاصرة — القاهرة، مصر.</p></div>
+      <div class="footer-links">
+        <a href="index.html">الرئيسية</a><a href="shop.html">المجموعة</a>
+        <a href="shipping.html">الشحن والاستبدال</a><a href="privacy.html">الخصوصية</a>
+      </div>
+      <p class="footer-copy">© 2026 دار سَجَى للعطور. جميع الحقوق محفوظة.</p>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const root = document.getElementById("account-root");
+      const params = new URLSearchParams(location.search);
+      const next = params.get("next") === "checkout.html" ? "checkout.html" : "";
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[ch]);
+      const statusLabels = {
+        new: "طلب جديد", confirmed: "تم التأكيد", shipped: "تم الشحن",
+        delivered: "تم التسليم", cancelled: "ملغي"
+      };
+      const money = (value) => Number(value || 0).toLocaleString("en-US") + " ج.م";
+
+      async function api(path, body) {
+        const response = await fetch(path, {
+          method: body ? "POST" : "GET",
+          headers: body ? { "Content-Type": "application/json" } : {},
+          body: body ? JSON.stringify(body) : undefined
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذّر إتمام العملية.");
+        return data;
+      }
+
+      function showAuth(mode = "login", error = "") {
+        root.innerHTML = `
+          <section class="account-panel">
+            <h2>مرحباً بك في دار سَجَى</h2>
+            <p class="account-note">أنشئ حساباً لتتمكن من متابعة طلباتك وإضافة تقييم بعد استلام العطر الذي طلبته.</p>
+            <div class="account-tabs" role="tablist" aria-label="اختيار الدخول أو التسجيل">
+              <button class="account-tab ${mode === "login" ? "is-active" : ""}" type="button" data-mode="login">تسجيل الدخول</button>
+              <button class="account-tab ${mode === "register" ? "is-active" : ""}" type="button" data-mode="register">إنشاء حساب</button>
+            </div>
+            <p class="form-feedback is-error" id="account-error" role="alert">${escapeHtml(error)}</p>
+            <form class="account-form" id="login-form" ${mode !== "login" ? "hidden" : ""}>
+              <label class="field"><span>البريد الإلكتروني</span><input type="email" name="email" required autocomplete="email" maxlength="254" /></label>
+              <label class="field"><span>كلمة المرور</span><input type="password" name="password" required autocomplete="current-password" /></label>
+              <button class="btn btn-primary" type="submit">دخول إلى حسابي</button>
+            </form>
+            <form class="account-form" id="register-form" ${mode !== "register" ? "hidden" : ""}>
+              <label class="field"><span>الاسم</span><input type="text" name="name" required minlength="2" maxlength="80" autocomplete="name" /></label>
+              <label class="field"><span>البريد الإلكتروني</span><input type="email" name="email" required autocomplete="email" maxlength="254" /></label>
+              <label class="field"><span>كلمة المرور</span><input type="password" name="password" required minlength="10" maxlength="200" autocomplete="new-password" /><small>10 أحرف على الأقل.</small></label>
+              <button class="btn btn-primary" type="submit">إنشاء حساب مجاني</button>
+            </form>
+          </section>
+          <p class="account-note" style="text-align:center;margin-top:16px;">نربط الطلب بحسابك حتى لا يتمكن من تقييم العطر إلا من طلبه واستلمه.</p>`;
+        root.querySelectorAll("[data-mode]").forEach((button) => button.addEventListener("click", () => showAuth(button.dataset.mode)));
+        root.querySelector("#login-form").addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const button = form.querySelector("button[type=submit]");
+          button.disabled = true;
+          try {
+            await api("/api/auth/login", { email: form.email.value, password: form.password.value });
+            if (next) location.replace(next); else await loadAccount();
+          } catch (error) {
+            root.querySelector("#account-error").textContent = error.message;
+            button.disabled = false;
+          }
+        });
+        root.querySelector("#register-form").addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const button = form.querySelector("button[type=submit]");
+          button.disabled = true;
+          try {
+            await api("/api/auth/register", {
+              name: form.name.value, email: form.email.value, password: form.password.value
+            });
+            if (next) location.replace(next); else await loadAccount();
+          } catch (error) {
+            root.querySelector("#account-error").textContent = error.message;
+            button.disabled = false;
+          }
+        });
+      }
+
+      async function loadAccount() {
+        try {
+          const data = await api("/api/auth/me");
+          if (!data.user) { showAuth(next ? "login" : "register"); return; }
+          const user = data.user;
+          root.innerHTML = `
+            <section class="account-panel">
+              <div class="account-order-head">
+                <div><h2 style="margin-bottom:6px;">أهلاً ${escapeHtml(user.name)}</h2><p class="account-note">${escapeHtml(user.email)}</p></div>
+                <button class="btn btn-ghost" type="button" id="logout-btn">تسجيل الخروج</button>
+              </div>
+              <p class="account-note">كل طلب جديد تُنشئه أثناء تسجيل الدخول يُحفظ في هذا الحساب. ويمكنك تقييم المنتجات بعد تغيير حالة الطلب إلى «تم التسليم».</p>
+              <a href="shop.html" class="btn btn-primary">تصفّح العطور</a>
+            </section>
+            <section class="account-panel">
+              <h2>طلباتي</h2>
+              <div id="account-orders"><p class="account-note">جارٍ تحميل الطلبات...</p></div>
+            </section>`;
+          root.querySelector("#logout-btn").addEventListener("click", async () => {
+            await api("/api/auth/logout", {});
+            showAuth("login");
+          });
+          const orderData = await api("/api/account/orders");
+          const list = root.querySelector("#account-orders");
+          if (!orderData.orders.length) {
+            list.innerHTML = '<p class="account-note">لا توجد طلبات مرتبطة بهذا الحساب حتى الآن.</p>';
+            return;
+          }
+          list.innerHTML = orderData.orders.map((order) => `
+            <article class="account-order">
+              <div class="account-order-head">
+                <strong>الطلب #${order.id}</strong>
+                <span class="account-status">${statusLabels[order.status] || escapeHtml(order.status)}</span>
+              </div>
+              <div class="account-order-items">${(order.items || []).map((item) => escapeHtml(item.name) + " — " + Number(item.size) + " مل × " + Number(item.qty)).join("<br>")}</div>
+              <div class="account-order-head"><span class="account-note">${new Date(order.createdAt).toLocaleDateString("ar-EG")}</span><strong class="account-order-total">${money(order.total)}</strong></div>
+            </article>
+          `).join("");
+        } catch (error) {
+          root.innerHTML = '<section class="account-panel"><p class="form-feedback is-error">' + escapeHtml(error.message) + '</p></section>';
+        }
+      }
+
+      loadAccount();
+    })();
+  </script>
+</body>
+</html>
