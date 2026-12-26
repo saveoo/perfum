@@ -631,12 +631,18 @@ class SajaHandler(BaseHTTPRequestHandler):
         except ValueError:
             return "unknown"
         # Trust forwarded IP headers only from explicitly configured reverse proxies.
-        if any(peer_ip in ipaddress.ip_network(cidr, strict=False) for cidr in TRUSTED_PROXY_IPS):
-            forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-            try:
-                return str(ipaddress.ip_address(forwarded))
-            except ValueError:
-                pass
+        trusted_networks = [ipaddress.ip_network(cidr, strict=False) for cidr in TRUSTED_PROXY_IPS]
+        if any(peer_ip in network for network in trusted_networks):
+            forwarded_chain = self.headers.get("X-Forwarded-For", "").split(",")
+            # Walk from the trusted proxy inward; ignore spoofable entries to its left.
+            for candidate in reversed(forwarded_chain):
+                try:
+                    candidate_ip = ipaddress.ip_address(candidate.strip())
+                except ValueError:
+                    continue
+                if any(candidate_ip in network for network in trusted_networks):
+                    continue
+                return str(candidate_ip)
         return str(peer_ip)
 
     def record_auth_event(self, event_type: str, user_id: int | None = None) -> None:
@@ -698,6 +704,15 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def record_auth_failure(self, key: str, event_type: str = "login_failed", user_id: int | None = None) -> None:
         self.record_auth_event(event_type, user_id)
+
+    def admin_auth_rate_limited(self) -> bool:
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=LOGIN_WINDOW_SEC)).isoformat(timespec="seconds")
+        with get_conn() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM auth_events WHERE ip_address = ? AND event_type = 'admin_login_failed' AND created_at >= ?",
+                (self.client_ip(), cutoff),
+            ).fetchone()[0]
+        return int(count) >= LOGIN_MAX_FAILS
 
     def require_admin(self) -> bool:
         if not self.is_admin():
@@ -1292,13 +1307,10 @@ class SajaHandler(BaseHTTPRequestHandler):
     def handle_admin_login(self) -> None:
         ip = self.client_ip()
         now = time.time()
-        with _LOGIN_LOCK:
-            attempts = [t for t in _FAILED_LOGINS.get(ip, []) if now - t < LOGIN_WINDOW_SEC]
-            _FAILED_LOGINS[ip] = attempts
-            if len(attempts) >= LOGIN_MAX_FAILS:
-                return self.send_json(
-                    {"error": "محاولات كثيرة خاطئة. انتظر 5 دقائق وحاول مرة أخرى."}, 429
-                )
+        if self.admin_auth_rate_limited():
+            return self.send_json(
+                {"error": "محاولات كثيرة خاطئة. انتظر 5 دقائق وحاول مرة أخرى."}, 429
+            )
 
         try:
             data = self.read_json()
@@ -1307,8 +1319,6 @@ class SajaHandler(BaseHTTPRequestHandler):
 
         password = str(data.get("password", ""))
         if not hmac.compare_digest(password, ADMIN_PASSWORD):
-            with _LOGIN_LOCK:
-                _FAILED_LOGINS.setdefault(ip, []).append(now)
             self.record_auth_event("admin_login_failed")
             return self.send_json({"error": "كلمة المرور غير صحيحة."}, 401)
 
