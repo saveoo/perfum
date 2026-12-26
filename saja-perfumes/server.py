@@ -925,6 +925,9 @@ class SajaHandler(BaseHTTPRequestHandler):
         path = unquote(parsed.path)
         qs = parse_qs(parsed.query)
 
+        if path == "/api/admin/analytics":
+            if self.require_admin(): return self.handle_admin_analytics()
+            return
         if path == "/api/auth/me":
             with get_conn() as conn:
                 user = self.current_customer(conn)
@@ -1021,6 +1024,8 @@ class SajaHandler(BaseHTTPRequestHandler):
         path = unquote(urlparse(self.path).path)
         if path.startswith("/api/admin/") and path not in {"/api/admin/login", "/api/admin/logout"}:
             self.record_admin_audit("post_attempt", path)
+        if path == "/api/analytics/event":
+            return self.handle_analytics_event()
         if path == "/api/auth/register":
             return self.handle_customer_register()
         if path == "/api/auth/login":
@@ -1635,9 +1640,9 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def handle_analytics_event(self) -> None:
         if not ANALYTICS_ENABLED: return self.send_json({"error": "القياس غير مفعّل."}, 404)
-        if self.headers.get("Authorization") or self.headers.get("Cookie"): return self.send_json({"ok": True}, 204)
+        if self.headers.get("Authorization"): return self.send_json({"ok": True}, 200)
         agent = self.headers.get("User-Agent", "").lower()
-        if any(marker in agent for marker in ("bot", "crawler", "spider", "slurp", "headless", "preview")): return self.send_json({"ok": True}, 204)
+        if any(marker in agent for marker in ("bot", "crawler", "spider", "slurp", "headless", "preview")): return self.send_json({"ok": True}, 200)
         try: data = self.read_json(max_bytes=3000)
         except (ValueError, json.JSONDecodeError) as exc: return self.send_json({"error": str(exc)}, 400)
         visitor_id = str(data.get("visitorId", ""))
