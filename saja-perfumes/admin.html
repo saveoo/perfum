@@ -258,8 +258,16 @@
       <p>أدخل كلمة مرور لوحة التحكم لإدارة الطلبات والعطور وأكواد الخصم والرسائل.</p>
       <form id="login-form">
         <label class="field" style="margin-bottom: 14px;">
+          <span>اسم المستخدم (للموظفين فقط)</span>
+          <input type="text" id="admin-username" autocomplete="username" placeholder="اتركه فارغاً لحساب المالك" />
+        </label>
+        <label class="field" style="margin-bottom: 14px;">
           <span>كلمة المرور</span>
           <input type="password" id="admin-password" required autocomplete="current-password" />
+        </label>
+        <label class="field" style="margin-bottom: 14px;">
+          <span>رمز تطبيق المصادقة (6 أرقام)</span>
+          <input type="text" id="admin-otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="مطلوب للموظفين وللمالك بعد تفعيل الحماية" />
         </label>
         <p class="form-feedback is-error" id="login-error" style="margin: 0 0 12px;"></p>
         <button type="submit" class="btn btn-primary btn-full">دخول</button>
@@ -279,6 +287,8 @@
           <button type="button" class="filter-tab" data-tab="messages">رسائل التواصل</button>
           <button type="button" class="filter-tab" data-tab="newsletter">النشرة البريدية</button>
           <button type="button" class="filter-tab" data-tab="auth-events">سجل الأمان</button>
+          <button type="button" class="filter-tab" data-tab="staff" data-owner-only hidden>حسابات الموظفين</button>
+          <button type="button" class="filter-tab" data-tab="audit-log" data-owner-only hidden>سجل تعديلات الإدارة</button>
           <button type="button" class="filter-tab" data-tab="settings">إعدادات الموقع</button>
         </aside>
         <div class="admin-content">
@@ -481,10 +491,20 @@
       }
 
       function showLogin() { loginView.hidden = false; dashView.hidden = true; logoutBtn.hidden = true; }
-      function showDash() {
+      async function showDash() {
         loginView.hidden = true; dashView.hidden = false; logoutBtn.hidden = false;
+        try {
+          const auth = await api("/api/admin/me");
+          const role = auth.actor?.role || "owner";
+          const permissions = new Set(auth.permissions || []);
+          const requirements = { orders: "orders.read", products: "catalog.read", customers: "customers.read", reports: "reports.read", coupons: "coupons.write", reviews: "support.read", messages: "support.read", newsletter: "support.read", "auth-events": "security.read", settings: "settings.write" };
+          document.querySelectorAll("[data-tab]").forEach((button) => {
+            const tab = button.dataset.tab;
+            button.hidden = button.hasAttribute("data-owner-only") ? role !== "owner" : Boolean(requirements[tab] && role !== "owner" && !permissions.has(requirements[tab]));
+          });
+        } catch (error) { if (error.message === "Unauthorized") return; }
         const requested = location.hash.replace(/^#/, "");
-        const allowed = ["overview","orders","products","customers","reports","coupons","reviews","messages","newsletter","auth-events","settings"];
+        const allowed = ["overview","orders","products","customers","reports","coupons","reviews","messages","newsletter","auth-events","staff","audit-log","settings"];
         activeTab = allowed.includes(requested) ? requested : "overview";
         loadTab(activeTab);
         startOrderAlerts();
@@ -631,6 +651,8 @@
           else if (tab === "reviews") await renderReviews();
           else if (tab === "messages") await renderMessages();
           else if (tab === "auth-events") await renderAuthEvents();
+          else if (tab === "staff") await renderStaff();
+          else if (tab === "audit-log") await renderAuditLog();
           else if (tab === "settings") await renderSettings();
           else await renderNewsletter();
           renderedTab = tab;
@@ -1223,7 +1245,7 @@
         const errEl = document.getElementById("login-error");
         errEl.textContent = "";
         try {
-          const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: document.getElementById("admin-password").value }) });
+          const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: document.getElementById("admin-username").value.trim(), password: document.getElementById("admin-password").value, otp: document.getElementById("admin-otp").value.trim() }) });
           const data = await res.json();
           if (!res.ok) { errEl.textContent = data.error || "خطأ في الدخول"; return; }
           sessionStorage.setItem(TOKEN_KEY, data.token);
