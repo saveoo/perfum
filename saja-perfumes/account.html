@@ -145,34 +145,56 @@
           const data = await api("/api/auth/me");
           if (!data.user) { showAuth(next ? "login" : "register"); return; }
           const user = data.user;
+          const initial = escapeHtml(String(user.name || "س").trim().charAt(0) || "س");
           root.innerHTML = `
-            <section class="account-panel">
-              <div class="account-order-head">
-                <div><h2 style="margin-bottom:6px;">أهلاً ${escapeHtml(user.name)}</h2><p class="account-note">${escapeHtml(user.email)}</p></div>
+            <section class="account-panel account-profile-card">
+              <div class="account-profile-identity">
+                <div class="account-profile-avatar" aria-hidden="true">${initial}</div>
+                <div class="account-profile-copy">
+                  <p class="account-auth-kicker">مساحتك الخاصة في سَجَى</p>
+                  <h2>أهلاً، ${escapeHtml(user.name)}</h2>
+                  <p class="account-note">${escapeHtml(user.email)}</p>
+                </div>
+              </div>
+              <div class="account-profile-actions">
+                <a href="shop.html" class="btn btn-primary">تصفّح العطور</a>
                 <button class="btn btn-ghost" type="button" id="logout-btn">تسجيل الخروج</button>
               </div>
-              <p class="account-note">كل طلب جديد تُنشئه أثناء تسجيل الدخول يُحفظ في هذا الحساب. ويمكنك تقييم المنتجات بعد تغيير حالة الطلب إلى «تم التسليم».</p>
-              <a href="shop.html" class="btn btn-primary">تصفّح العطور</a>
             </section>
             <section class="account-panel">
-              <h2>طلباتي</h2>
+              <div class="account-orders-heading">
+                <h2>طلباتي</h2>
+                <span class="account-note">سجل مشترياتك من سَجَى</span>
+              </div>
               <div id="account-orders"><p class="account-note">جارٍ تحميل الطلبات...</p></div>
             </section>`;
-          root.querySelector("#logout-btn").addEventListener("click", async () => {
-            await api("/api/auth/logout", {});
-            window.dispatchEvent(new Event("saja:auth-change"));
-            showAuth("login");
+          root.querySelector("#logout-btn").addEventListener("click", async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+              await api("/api/auth/logout", {});
+              window.dispatchEvent(new Event("saja:auth-change"));
+              showAuth("login");
+            } catch (error) {
+              button.disabled = false;
+              const feedback = document.createElement("p");
+              feedback.className = "form-feedback is-error";
+              feedback.setAttribute("role", "alert");
+              feedback.textContent = error.message;
+              button.closest(".account-profile-card").appendChild(feedback);
+            }
           });
+
           const orderData = await api("/api/account/orders");
           const list = root.querySelector("#account-orders");
           if (!orderData.orders.length) {
-            list.innerHTML = '<p class="account-note">لا توجد طلبات مرتبطة بهذا الحساب حتى الآن.</p>';
+            list.innerHTML = '<div class="account-orders-empty"><p>لم تُسجّل أي طلبات على هذا الحساب حتى الآن.</p><a href="shop.html" class="btn btn-ghost">اكتشف المجموعة</a></div>';
             return;
           }
           list.innerHTML = orderData.orders.map((order) => `
             <article class="account-order">
               <div class="account-order-head">
-                <strong>الطلب #${order.id}</strong>
+                <strong>الطلب #${Number(order.id)}</strong>
                 <span class="account-status">${statusLabels[order.status] || escapeHtml(order.status)}</span>
               </div>
               <div class="account-order-items">${(order.items || []).map((item) => escapeHtml(item.name) + " — " + Number(item.size) + " مل × " + Number(item.qty)).join("<br>")}</div>
@@ -180,7 +202,7 @@
             </article>
           `).join("");
         } catch (error) {
-          root.innerHTML = '<section class="account-panel"><p class="form-feedback is-error">' + escapeHtml(error.message) + '</p></section>';
+          root.innerHTML = '<section class="account-panel"><p class="form-feedback is-error" role="alert">' + escapeHtml(error.message) + '</p></section>';
         }
       }
 
