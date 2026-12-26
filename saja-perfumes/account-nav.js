@@ -32,6 +32,9 @@
   }
 
   function removeLegacyAccountLinks() {
+    document.querySelectorAll(".site-header .header-inner > a[href]").forEach((link) => {
+      if (/^(?:\\.\\/)?account\\.html(?:[?#].*)?$/.test(link.getAttribute("href") || "")) link.remove();
+    });
     document.querySelectorAll(".main-nav a[href]").forEach((link) => {
       const href = link.getAttribute("href") || "";
       if (/^(?:\.\/)?account\.html(?:[?#].*)?$/.test(href)) link.remove();
