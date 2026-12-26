@@ -59,6 +59,53 @@
     if (graphic) graphic.setAttribute("aria-hidden", "true");
   }
 
+  function ensureMobileNavigation(header, nav, actions) {
+    if (!header || !nav || !actions) return;
+    let button = header.querySelector(".mobile-menu-btn");
+    let panel = header.querySelector(".mobile-nav-panel");
+
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "mobile-menu-btn";
+      button.setAttribute("aria-label", "فتح القائمة");
+      button.setAttribute("aria-expanded", "false");
+      actions.appendChild(button);
+      button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>';
+    }
+
+    if (!panel) {
+      panel = document.createElement("nav");
+      panel.className = "mobile-nav-panel";
+      panel.setAttribute("aria-label", "قائمة الموبايل");
+      panel.innerHTML = nav.innerHTML;
+      header.appendChild(panel);
+    }
+
+    if (!panel.id) panel.id = "saja-mobile-navigation";
+    button.setAttribute("aria-controls", panel.id);
+
+    if (button.dataset.menuBound === "true") return;
+    button.dataset.menuBound = "true";
+    const close = () => {
+      panel.classList.remove("is-open");
+      button.setAttribute("aria-expanded", "false");
+      button.setAttribute("aria-label", "فتح القائمة");
+    };
+    button.addEventListener("click", () => {
+      const open = !panel.classList.contains("is-open");
+      panel.classList.toggle("is-open", open);
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-label", open ? "إغلاق القائمة" : "فتح القائمة");
+    });
+    panel.addEventListener("click", (event) => {
+      if (event.target.closest("a")) close();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    });
+  }
+
   async function refresh() {
     const response = await fetch("/api/auth/me", {
       method: "GET",
@@ -107,6 +154,7 @@
     document.querySelectorAll(".site-header .header-inner").forEach((headerInner) => {
       const actions = ensureActions(headerInner);
       createAccountControl(actions);
+      ensureMobileNavigation(headerInner.closest(".site-header"), headerInner.querySelector(".main-nav"), actions);
     });
 
     refresh().catch(() => {
