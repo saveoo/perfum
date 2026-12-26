@@ -561,7 +561,8 @@
       function downloadCsv(filename, headers, rows) {
         const esc = (v) => {
           let value = String(v ?? "");
-          if (/^[=+\\-@\\t\\r]/.test(value)) value = "'" + value;
+          const first = value.charCodeAt(0);
+          if (["=", "+", "-", "@"].includes(value.charAt(0)) || first === 9 || first === 13) value = "'" + value;
           return '"' + value.replace(/"/g, '""') + '"';
         };
         const csv = "\uFEFF" + [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\r\n");
