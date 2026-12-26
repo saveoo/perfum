@@ -281,8 +281,8 @@ def generate_totp_secret() -> str:
     return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
 
 def verify_totp(secret: str, code: str, now: int | None = None) -> bool:
-    code = re.sub(r"\\s+", "", str(code or ""))
-    if not re.fullmatch(r"\\d{6}", code):
+    code = re.sub(r"\s+", "", str(code or ""))
+    if not re.fullmatch(r"\d{6}", code):
         return False
     try:
         key = base64.b32decode(secret.upper() + "=" * ((8 - len(secret) % 8) % 8))
