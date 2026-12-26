@@ -1004,6 +1004,8 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = unquote(urlparse(self.path).path)
+        if path.startswith("/api/admin/") and path not in {"/api/admin/login", "/api/admin/logout"}:
+            self.record_admin_audit("post_attempt", path)
         if path == "/api/auth/register":
             return self.handle_customer_register()
         if path == "/api/auth/login":
@@ -1053,6 +1055,8 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_PATCH(self) -> None:
         path = unquote(urlparse(self.path).path)
+        if path.startswith("/api/admin/") and path not in {"/api/admin/login", "/api/admin/logout"}:
+            self.record_admin_audit("patch_attempt", path)
         if re.fullmatch(r"/api/admin/staff/\d+", path):
             if self.require_admin(): return self.handle_admin_staff_update(path.rsplit("/", 1)[1])
             return
@@ -1080,6 +1084,8 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         path = unquote(urlparse(self.path).path)
+        if path.startswith("/api/admin/") and path not in {"/api/admin/login", "/api/admin/logout"}:
+            self.record_admin_audit("delete_attempt", path)
         if path.startswith("/api/admin/products/"):
             if self.require_admin():
                 return self.handle_delete_product(path.split("/", 4)[4])
