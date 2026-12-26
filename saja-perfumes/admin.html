@@ -928,8 +928,8 @@
           '<label class="field"><span>تاريخ الانتهاء (اختياري)</span><input name="expiresAt" type="date"></label>' +
           '<label class="field"><span>حد الاستخدام (0 = بلا حد)</span><input name="usageLimit" type="number" min="0" value="0"></label>' +
           '<button type="submit" class="btn btn-primary">حفظ الكود</button></form>' +
-          '<div class="table-wrap"><table><thead><tr><th>الكود</th><th>الخصم</th><th>الاستخدام</th><th>الانتهاء</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>' +
-          (coupons.length ? coupons.map((coupon) => '<tr><td><strong dir="ltr">' + esc(coupon.code) + '</strong></td><td>' + coupon.percent + '%</td><td>' + coupon.usedCount + ' / ' + (coupon.usageLimit || "∞") + '</td><td>' + (coupon.expiresAt ? fmtDate(coupon.expiresAt, false) : "بلا انتهاء") + '</td><td><span class="status-badge ' + (coupon.active ? "status-delivered" : "status-cancelled") + '">' + (coupon.active ? "مفعّل" : "متوقف") + '</span></td><td><div class="table-actions"><button type="button" class="btn btn-ghost" data-toggle-coupon="' + esc(coupon.code) + '" data-active="' + (coupon.active ? "1" : "0") + '">' + (coupon.active ? "إيقاف" : "تفعيل") + '</button><button type="button" class="btn btn-ghost" data-del-coupon="' + esc(coupon.code) + '">حذف</button></div></td></tr>').join("") : '<tr><td colspan="6" class="dashboard-empty">لا توجد أكواد خصم.</td></tr>') +
+          '<div class="table-wrap"><table><thead><tr><th>الكود</th><th>الخصم</th><th>الاستخدام</th><th>حد الاستخدام</th><th>الانتهاء</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>' +
+          (coupons.length ? coupons.map((coupon) => '<tr><td><strong dir="ltr">' + esc(coupon.code) + '</strong></td><td>' + coupon.percent + '%</td><td>' + coupon.usedCount + '</td><td><input type="number" min="0" value="' + coupon.usageLimit + '" data-coupon-limit style="width:76px"></td><td><input type="date" value="' + esc((coupon.expiresAt || "").slice(0,10)) + '" data-coupon-expiry style="width:132px"></td><td><span class="status-badge ' + (coupon.active ? "status-delivered" : "status-cancelled") + '">' + (coupon.active ? "مفعّل" : "متوقف") + '</span></td><td><div class="table-actions"><button type="button" class="btn btn-ghost" data-save-coupon="' + esc(coupon.code) + '">حفظ</button><button type="button" class="btn btn-ghost" data-toggle-coupon="' + esc(coupon.code) + '" data-active="' + (coupon.active ? "1" : "0") + '">' + (coupon.active ? "إيقاف" : "تفعيل") + '</button><button type="button" class="btn btn-ghost" data-del-coupon="' + esc(coupon.code) + '">حذف</button></div></td></tr>').join("") : '<tr><td colspan="6" class="dashboard-empty">لا توجد أكواد خصم.</td></tr>') +
           '</tbody></table></div>';
         document.getElementById("add-coupon-form").addEventListener("submit", async (event) => {
           event.preventDefault(); const form = event.currentTarget; const button = form.querySelector("button"); button.disabled = true;
@@ -941,6 +941,13 @@
           } catch (err) { feedback.textContent = err.message || "تعذّر حفظ الكود."; feedback.className = "form-feedback is-error"; }
           finally { button.disabled = false; }
         });
+        tabContent.querySelectorAll("[data-save-coupon]").forEach((button) => button.addEventListener("click", async () => {
+          const row = button.closest("tr"); button.disabled = true;
+          try {
+            await api("/api/admin/coupons/" + encodeURIComponent(button.dataset.saveCoupon), { method: "PATCH", body: JSON.stringify({ usageLimit: Number(row.querySelector("[data-coupon-limit]").value), expiresAt: row.querySelector("[data-coupon-expiry]").value }) });
+            await renderCoupons();
+          } catch (err) { button.disabled = false; alert(err.message || "تعذّر حفظ إعدادات الكود."); }
+        }));
         tabContent.querySelectorAll("[data-toggle-coupon]").forEach((button) => button.addEventListener("click", async () => {
           button.disabled = true;
           try { await api("/api/admin/coupons/" + encodeURIComponent(button.dataset.toggleCoupon), { method: "PATCH", body: JSON.stringify({ active: button.dataset.active !== "1" }) }); await renderCoupons(); }
