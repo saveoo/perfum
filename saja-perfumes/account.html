@@ -126,7 +126,7 @@
           button.disabled = true;
           try {
             await api("/api/auth/register", {
-              name: form.name.value, email: form.email.value, password: form.password.value
+              name: form.elements.namedItem("name").value, email: form.elements.namedItem("email").value, password: form.elements.namedItem("password").value
             });
             if (next) location.replace(next); else await loadAccount();
           } catch (error) {
