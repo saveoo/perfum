@@ -202,9 +202,10 @@
         });
 
         const form = document.getElementById("order-form");
-        form.name.value = customer.name;
-        form.name.readOnly = true;
-        form.name.title = "الاسم مرتبط بحسابك";
+        const customerNameField = form.elements.namedItem("name");
+        customerNameField.value = customer.name;
+        customerNameField.readOnly = true;
+        customerNameField.title = "الاسم مرتبط بحسابك";
         const giftToggle = document.getElementById("gift-toggle");
         const giftWrap = document.getElementById("gift-msg-wrap");
         if (giftToggle && giftWrap) {
@@ -216,17 +217,17 @@
           submitBtn.disabled = true;
           submitBtn.textContent = "جاري حفظ الطلب...";
           const combinedNotes = [
-            form.notes.value.trim(),
+            form.elements.namedItem("notes").value.trim(),
             giftToggle && giftToggle.checked
-              ? `[تغليف هدية] ${form.giftMessage.value.trim() || "بدون رسالة مكتوبة"}`
+              ? `[تغليف هدية] ${form.elements.namedItem("giftMessage").value.trim() || "بدون رسالة مكتوبة"}`
               : ""
           ].filter(Boolean).join(" | ");
           try {
             const resp = await fetch("/api/orders", {
               method: "POST", headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                name: form.name.value, phone: form.phone.value,
-                governorate: form.governorate.value, address: form.address.value,
+                name: customerNameField.value, phone: form.elements.namedItem("phone").value,
+                governorate: form.elements.namedItem("governorate").value, address: form.elements.namedItem("address").value,
                 notes: combinedNotes, couponCode: appliedCoupon ? appliedCoupon.code : "",
                 items: enriched.map((i) => ({ id: i.id, size: i.size, qty: i.qty }))
               })
