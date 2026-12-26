@@ -822,19 +822,28 @@ class SajaHandler(BaseHTTPRequestHandler):
             cutoff = (datetime.now(timezone.utc) - timedelta(days=AUTH_LOG_RETENTION_DAYS)).isoformat(timespec="seconds")
             conn.execute("DELETE FROM auth_events WHERE created_at < ?", (cutoff,))
 
-    def is_admin(self) -> bool:
+    def current_admin(self):
         auth = self.headers.get("Authorization", "")
-        if not auth.startswith("Bearer "):
-            return False
+        if not auth.startswith("Bearer "): return None
         token = auth[7:].strip()
-        if not token:
-            return False
+        if not token: return None
         with get_conn() as conn:
-            row = conn.execute(
-                "SELECT 1 FROM admin_sessions WHERE token = ? AND expires_at > ?",
+            return conn.execute(
+                "SELECT actor_user_id, actor_name, actor_role FROM admin_sessions WHERE token = ? AND expires_at > ?",
                 (token, utc_now()),
             ).fetchone()
-            return row is not None
+
+    def is_admin(self) -> bool:
+        return self.current_admin() is not None
+
+    def record_admin_audit(self, action: str, target: str = "") -> None:
+        actor = self.current_admin()
+        if not actor: return
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT INTO admin_audit_log (actor_user_id, actor_name, actor_role, action, target, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (actor["actor_user_id"], actor["actor_name"], actor["actor_role"], str(action)[:80], str(target)[:180], utc_now()),
+            )
 
     def current_customer(self, conn: sqlite3.Connection):
         token = ""
@@ -881,8 +890,16 @@ class SajaHandler(BaseHTTPRequestHandler):
         return int(count) >= LOGIN_MAX_FAILS
 
     def require_admin(self) -> bool:
-        if not self.is_admin():
+        actor = self.current_admin()
+        if not actor:
             self.send_json({"error": "غير مصرح — يرجى تسجيل الدخول أولاً."}, 401)
+            return False
+        permission = admin_permission_for_request(self.path, self.command)
+        if permission == "owner.only" and actor["actor_role"] != "owner":
+            self.send_json({"error": "هذه العملية متاحة لمالك المتجر فقط."}, 403)
+            return False
+        if not admin_role_allows(actor["actor_role"], permission):
+            self.send_json({"error": "لا تملك الصلاحية اللازمة لهذه العملية."}, 403)
             return False
         return True
 
