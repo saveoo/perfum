@@ -411,6 +411,10 @@ def build_dashboard_summary(conn: sqlite3.Connection, now: datetime | None = Non
     revenue_delta = round((weekly_revenue - previous_revenue) * 100 / previous_revenue, 1) if previous_revenue >= 5 else None
 
     products_count = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+    low_stock_count = conn.execute(
+        "SELECT COUNT(*) FROM products WHERE stock <= ?",
+        (LOW_STOCK_THRESHOLD,),
+    ).fetchone()[0]
     low_stock_rows = conn.execute(
         "SELECT id, name, stock FROM products WHERE stock <= ? ORDER BY stock ASC, name ASC LIMIT 8",
         (LOW_STOCK_THRESHOLD,),
@@ -432,7 +436,7 @@ def build_dashboard_summary(conn: sqlite3.Connection, now: datetime | None = Non
         "newsletterCount": int(newsletter_count),
         "messagesCount": int(messages_count),
         "pendingOrdersCount": int(totals["pending_orders"] or 0),
-        "lowStockCount": len(low_stock_rows),
+        "lowStockCount": int(low_stock_count),
         "lowStockThreshold": LOW_STOCK_THRESHOLD,
         "weeklyRevenue": weekly_revenue,
         "previousWeekRevenue": previous_revenue,
