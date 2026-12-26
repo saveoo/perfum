@@ -177,3 +177,20 @@ class AdminSecurityTests(unittest.TestCase):
         self.assertEqual(server.admin_permission_for_request("/api/admin/orders/5", "PATCH"), "orders.write")
         self.assertEqual(server.admin_permission_for_request("/api/admin/staff", "GET"), "owner.only")
         self.assertEqual(server.admin_permission_for_request("/api/admin/reports", "GET"), "reports.read")
+    def test_analytics_tables_exist_and_collection_is_disabled_by_default(self):
+        with server.get_conn() as conn:
+            tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertTrue({"analytics_events", "analytics_daily", "analytics_meta"}.issubset(tables))
+        self.assertFalse(server.ANALYTICS_ENABLED)
+
+    def test_analytics_event_aggregation_is_idempotent_per_day(self):
+        with server.get_conn() as conn:
+            conn.execute("INSERT INTO analytics_meta (id, start_date, last_cleanup_date) VALUES (1, '2026-01-01', '')")
+            conn.execute("INSERT INTO analytics_events (visitor_hash, path, event_type, created_at) VALUES (?, ?, ?, ?)", ("visitor-a", "/", "pageview", "2026-01-01T00:00:00+00:00"))
+            conn.execute("INSERT INTO analytics_events (visitor_hash, path, event_type, created_at) VALUES (?, ?, ?, ?)", ("visitor-a", "/shop.html", "pageview", "2026-01-01T00:10:00+00:00"))
+            conn.execute("INSERT INTO analytics_events (visitor_hash, path, event_type, created_at) VALUES (?, ?, ?, ?)", ("visitor-b", "/", "heartbeat", "2026-01-01T00:15:00+00:00"))
+            server.aggregate_expired_analytics(conn)
+            server.aggregate_expired_analytics(conn)
+            daily = conn.execute("SELECT page_views, browsers FROM analytics_daily WHERE cairo_date = '2026-01-01'").fetchone()
+            self.assertEqual((daily["page_views"], daily["browsers"]), (2, 1))
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM analytics_events").fetchone()[0], 0)
