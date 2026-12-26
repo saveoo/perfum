@@ -2424,3 +2424,129 @@ button {
     transform: none !important;
   }
 }
+
+/* Persistent, shared page navigation: keep every page link visible at all widths. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.main-nav {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 10px clamp(14px, 2vw, 28px);
+}
+
+.main-nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  white-space: nowrap;
+  transition: color 220ms ease, transform 260ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.main-nav a::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 1px;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 300ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.main-nav a.is-current::after,
+.main-nav a:hover::after,
+.main-nav a:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.main-nav a.is-current {
+  text-decoration: none;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .main-nav a:hover { transform: translateY(-2px); }
+}
+
+@media (max-width: 960px) {
+  .header-inner {
+    height: auto;
+    min-height: 68px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding-block: 10px;
+  }
+
+  .header-inner > .brand { order: 1; }
+  .header-inner > .header-actions { order: 2; }
+  .header-inner > .main-nav {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    justify-content: center;
+    gap: 4px 22px;
+    padding-top: 4px;
+  }
+
+  .site-header .mobile-menu-btn,
+  .site-header .mobile-nav-panel {
+    display: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .header-inner {
+    gap: 7px 10px;
+    padding-block: 9px;
+  }
+
+  .header-inner > .main-nav {
+    justify-content: center;
+    gap: 2px 16px;
+  }
+
+  .main-nav a {
+    min-height: 30px;
+    font-size: .86rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-inner > .main-nav { column-gap: 12px; }
+  .main-nav a { font-size: .82rem; }
+}
+
+/* Cross-page navigation motion, with the existing reduced-motion preference honored. */
+::view-transition-old(root) {
+  animation: pageFadeOut 140ms ease both;
+}
+
+::view-transition-new(root) {
+  animation: pageFadeIn 280ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes pageFadeOut {
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+@keyframes pageFadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-nav a,
+  .main-nav a::after {
+    transition: none !important;
+  }
+}
+
