@@ -362,6 +362,39 @@
         });
       }
 
+      function updateOrderAlertBadge() {
+        const badge = document.getElementById("new-order-badge");
+        if (!badge) return;
+        badge.textContent = String(newOrderCount);
+        badge.hidden = newOrderCount < 1;
+        badge.setAttribute("aria-label", newOrderCount + " طلب جديد");
+      }
+
+      async function pollNewOrders(seed = false) {
+        const result = await api("/api/admin/orders/alerts?after_id=" + newOrderCursor);
+        if (seed) { newOrderCursor = Number(result.latestId || 0); return; }
+        if (Number(result.latestId || 0) > newOrderCursor) {
+          newOrderCursor = Number(result.latestId);
+          newOrderCount += Number(result.count || 0);
+          updateOrderAlertBadge();
+        }
+      }
+
+      function startOrderAlerts() {
+        if (orderAlertTimer) clearInterval(orderAlertTimer);
+        pollNewOrders(true).then(() => {
+          if (orderAlertTimer) clearInterval(orderAlertTimer);
+          orderAlertTimer = setInterval(() => {
+            if (!document.hidden && getToken()) pollNewOrders(false).catch(() => {});
+          }, 30000);
+        }).catch(() => {});
+      }
+
+      function acknowledgeNewOrders() {
+        newOrderCount = 0; updateOrderAlertBadge();
+        pollNewOrders(false).catch(() => {});
+      }
+
       function showLogin() { loginView.hidden = false; dashView.hidden = true; logoutBtn.hidden = true; }
       function showDash() {
         loginView.hidden = true; dashView.hidden = false; logoutBtn.hidden = false;
@@ -369,6 +402,7 @@
         const allowed = ["overview","orders","products","customers","reports","coupons","reviews","messages","newsletter","auth-events","settings"];
         activeTab = allowed.includes(requested) ? requested : "overview";
         loadTab(activeTab);
+        startOrderAlerts();
       }
 
       function renderSalesChart(s) {
@@ -498,7 +532,7 @@
         loading.id = "tab-load-state"; loading.className = "dashboard-panel-note"; loading.setAttribute("role", "status"); loading.textContent = "جارٍ تحميل البيانات…";
         if (hadContent) tabContent.prepend(loading); else tabContent.innerHTML = `<div class="dashboard-panel" role="status">جارٍ تحميل البيانات…</div>`;
         try {
-          if (tab === "orders") await renderOrders();
+          if (tab === "orders") { await renderOrders(); acknowledgeNewOrders(); }
           else if (tab === "products") await renderProducts();
           else if (tab === "customers") await renderCustomers();
           else if (tab === "reports") await renderReports();
@@ -998,6 +1032,8 @@
             headers: { Authorization: `Bearer ${getToken()}` }
           });
         } finally {
+          if (orderAlertTimer) clearInterval(orderAlertTimer);
+          orderAlertTimer = null; newOrderCount = 0; updateOrderAlertBadge();
           sessionStorage.removeItem(TOKEN_KEY);
           showLogin();
         }
