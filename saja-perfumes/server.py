@@ -1587,6 +1587,74 @@ class SajaHandler(BaseHTTPRequestHandler):
         self.record_auth_event("admin_login_success")
         self.send_json({"token": token, "expiresAt": expires_at, "actor": {"name": actor_name, "role": actor_role}})
 
+    def handle_admin_staff_list(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute("SELECT id, username, display_name, role, totp_enabled, active, created_at FROM admin_users ORDER BY id DESC").fetchall()
+        self.send_json({"staff": [{"id": r["id"], "username": r["username"], "name": r["display_name"], "role": r["role"], "roleLabel": ADMIN_ROLE_LABELS.get(r["role"], r["role"]), "twoFactorEnabled": bool(r["totp_enabled"]), "active": bool(r["active"]), "createdAt": r["created_at"]} for r in rows],
+                        "roles": [{"id": k, "label": v} for k, v in ADMIN_ROLE_LABELS.items() if k != "owner"]})
+
+    def handle_admin_staff_create(self) -> None:
+        try: data = self.read_json(max_bytes=8000)
+        except ValueError as exc: return self.send_json({"error": str(exc)}, 400)
+        username = str(data.get("username", "")).strip().lower()
+        name = str(data.get("name", "")).strip()
+        password = str(data.get("password", ""))
+        role = str(data.get("role", "orders"))
+        if not re.fullmatch(r"[a-zA-Z0-9._-]{3,40}", username): return self.send_json({"error": "اسم المستخدم يجب أن يكون 3-40 حرفاً إنجليزياً أو رقماً أو . _ -."}, 400)
+        if not 2 <= len(name) <= 80: return self.send_json({"error": "اكتب اسماً من حرفين إلى 80 حرفاً."}, 400)
+        if len(password) < 12 or len(password) > 200: return self.send_json({"error": "كلمة مرور الموظف يجب ألا تقل عن 12 حرفاً."}, 400)
+        if role not in ADMIN_ROLES or role == "owner": return self.send_json({"error": "الدور المحدد غير صالح."}, 400)
+        secret, now = generate_totp_secret(), utc_now()
+        try:
+            with get_conn() as conn:
+                cur = conn.execute("INSERT INTO admin_users (username, display_name, password_hash, role, totp_secret, totp_enabled, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)", (username, name, admin_password_hash(password), role, secret, now, now))
+                staff_id = cur.lastrowid
+        except sqlite3.IntegrityError: return self.send_json({"error": "اسم المستخدم مستخدم بالفعل."}, 409)
+        self.record_admin_audit("staff_created", f"user_id={staff_id}; role={role}")
+        self.send_json({"ok": True, "staffId": staff_id, "username": username, "totpSecret": secret, "otpauthUri": admin_totp_uri(secret, username), "instruction": "اعرض هذا السر للموظف مرة واحدة ليضيفه إلى تطبيق مصادقة. سيُفعّل الحساب عند أول دخول برمز صحيح."}, 201)
+
+    def handle_admin_staff_update(self, raw_id: str) -> None:
+        try: staff_id, data = int(raw_id), self.read_json(max_bytes=4000)
+        except (ValueError, TypeError): return self.send_json({"error": "بيانات الموظف غير صالحة."}, 400)
+        updates, params = [], []
+        if "active" in data: updates.append("active = ?"); params.append(1 if data["active"] else 0)
+        if "role" in data:
+            role = str(data["role"])
+            if role not in ADMIN_ROLES or role == "owner": return self.send_json({"error": "الدور المحدد غير صالح."}, 400)
+            updates.append("role = ?"); params.append(role)
+        if "password" in data:
+            password = str(data["password"])
+            if len(password) < 12 or len(password) > 200: return self.send_json({"error": "كلمة المرور الجديدة يجب ألا تقل عن 12 حرفاً."}, 400)
+            updates.append("password_hash = ?"); params.append(admin_password_hash(password))
+        if not updates: return self.send_json({"error": "لا توجد بيانات للتحديث."}, 400)
+        updates.append("updated_at = ?"); params.extend([utc_now(), staff_id])
+        with get_conn() as conn:
+            cur = conn.execute("UPDATE admin_users SET " + ", ".join(updates) + " WHERE id = ?", params)
+            if not cur.rowcount: return self.send_json({"error": "الموظف غير موجود."}, 404)
+            conn.execute("DELETE FROM admin_sessions WHERE actor_user_id = ?", (staff_id,))
+        self.record_admin_audit("staff_updated", f"user_id={staff_id}")
+        self.send_json({"ok": True})
+
+    def handle_admin_audit_log(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute("SELECT id, actor_name, actor_role, action, target, created_at FROM admin_audit_log ORDER BY id DESC LIMIT 300").fetchall()
+        self.send_json({"events": [{"id": r["id"], "actor": r["actor_name"], "role": ADMIN_ROLE_LABELS.get(r["actor_role"], r["actor_role"]), "action": r["action"], "target": r["target"], "createdAt": r["created_at"]} for r in rows]})
+
+    def handle_admin_totp_setup(self) -> None:
+        secret = generate_totp_secret()
+        with get_conn() as conn:
+            conn.execute("INSERT INTO admin_totp_settings (id, secret, enabled, updated_at) VALUES (1, ?, 0, ?) ON CONFLICT(id) DO UPDATE SET secret = excluded.secret, enabled = 0, updated_at = excluded.updated_at", (secret, utc_now()))
+        self.send_json({"secret": secret, "otpauthUri": admin_totp_uri(secret, "owner"), "instruction": "أضف الحساب إلى تطبيق المصادقة ثم أدخل الرمز الحالي لتفعيل التحقق بخطوتين."})
+
+    def handle_admin_totp_verify(self) -> None:
+        try: data = self.read_json(max_bytes=2000)
+        except ValueError as exc: return self.send_json({"error": str(exc)}, 400)
+        with get_conn() as conn:
+            row = conn.execute("SELECT secret FROM admin_totp_settings WHERE id = 1").fetchone()
+            if not row or not verify_totp(row["secret"], str(data.get("code", ""))): return self.send_json({"error": "رمز التحقق غير صحيح."}, 400)
+            conn.execute("UPDATE admin_totp_settings SET enabled = 1, updated_at = ? WHERE id = 1", (utc_now(),))
+        self.record_admin_audit("owner_two_factor_enabled")
+        self.send_json({"ok": True, "enabled": True})
     def handle_admin_logout(self) -> None:
         auth = self.headers.get("Authorization", "")
         token = auth[7:].strip() if auth.startswith("Bearer ") else ""
