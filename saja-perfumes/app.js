@@ -610,7 +610,7 @@
           reviewAccess.innerHTML = data.canReview ? "" : `
             <p>${escapeReviewText(data.reviewMessage || "التقييم متاح فقط للعملاء الذين استلموا هذا العطر.")}</p>
             ${data.reviewMessage && data.reviewMessage.includes("سجّل الدخول")
-              ? '<a class="btn btn-primary" href="account.html">تسجيل الدخول</a>'
+              ? `<a class="btn btn-primary" href="account.html?next=product.html%3Fid%3D${encodeURIComponent(product.id)}">تسجيل الدخول</a>`
               : '<a class="btn btn-ghost" href="account.html">حسابي وطلباتي</a>'}
           `;
         }
