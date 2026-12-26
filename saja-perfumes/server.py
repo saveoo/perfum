@@ -304,7 +304,7 @@ def admin_permission_for_request(path: str, method: str) -> str | None:
         return "owner.only"
     if path.startswith(("/api/admin/orders", "/api/admin/customers")):
         return "orders.write" if method in {"POST", "PATCH", "DELETE"} else "orders.read"
-    if path.startswith("/api/admin/reports"): return "reports.read"
+    if path.startswith(("/api/admin/reports", "/api/admin/analytics")): return "reports.read"
     if path == "/api/admin/summary": return "dashboard.read"
     if path.startswith(("/api/admin/products", "/api/admin/upload")):
         return "catalog.write" if method in {"POST", "PATCH", "DELETE"} else "catalog.read"
