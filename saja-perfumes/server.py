@@ -384,15 +384,6 @@ def init_db() -> None:
                 "INSERT INTO coupons (code, percent, active, created_at) VALUES (?, ?, 1, ?)",
                 ("SAJA10", 10, now),
             )
-        if conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0] == 0:
-            conn.executemany(
-                "INSERT INTO reviews (product_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)",
-                [
-                    ("saja-oud", "كريم م.", 5, "ثبات ممتاز جداً ورائحة عود هادئة وراقية للمساء.", now),
-                    ("white-petal", "ندى ع.", 5, "زهري ناعم غير مزعج، مناسب جداً للنهار والشغل.", now),
-                ],
-            )
-
 
 def get_settings(conn: sqlite3.Connection) -> dict[str, str]:
     merged = dict(DEFAULT_SETTINGS)
@@ -841,7 +832,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         with get_conn() as conn:
             user = self.current_customer(conn)
             rows = conn.execute(
-                "SELECT id, author, rating, comment, created_at, user_id FROM reviews WHERE product_id = ? ORDER BY id DESC",
+                "SELECT id, author, rating, comment, created_at, user_id FROM reviews WHERE product_id = ? AND user_id IS NOT NULL ORDER BY id DESC",
                 (product_id,),
             ).fetchall()
             already_reviewed = bool(user and conn.execute(
