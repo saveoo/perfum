@@ -239,7 +239,7 @@
               updateTotals();
               return;
             }
-            const usedPhone = form.phone.value.trim();
+            const usedPhone = form.elements.namedItem("phone").value.trim();
             localStorage.removeItem("saja_cart_v1");
             root.innerHTML = `
               <div class="panel confirm-box">
