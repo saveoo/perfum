@@ -150,7 +150,7 @@ def utc_now() -> str:
 def hash_customer_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS)
-    return "pbkdf2_sha256\$\{\}\$\{\}\$\{\}".format(
+    return "pbkdf2_sha256$%s$%s$%s" % (
         PASSWORD_ITERATIONS,
         base64.urlsafe_b64encode(salt).decode("ascii"),
         base64.urlsafe_b64encode(digest).decode("ascii"),
@@ -989,6 +989,9 @@ class SajaHandler(BaseHTTPRequestHandler):
         with get_conn() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
+                customer = self.current_customer(conn)
+                if customer:
+                    name = customer["name"]
                 for raw in items:
                     if not isinstance(raw, dict):
                         raise ValueError("بيانات المنتج غير صالحة.")
@@ -1054,14 +1057,14 @@ class SajaHandler(BaseHTTPRequestHandler):
                     INSERT INTO orders (
                         customer_name, phone, governorate, address, notes,
                         items_json, subtotal, discount_code, discount_amount,
-                        shipping_fee, total, status, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
+                        shipping_fee, total, status, created_at, user_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)
                     """,
                     (
                         name, phone, gov, address, notes,
                         json.dumps(normalized_items, ensure_ascii=False),
                         subtotal, applied_code, discount_amount,
-                        shipping_fee, total, utc_now(),
+                        shipping_fee, total, utc_now(), customer["id"] if customer else None,
                     ),
                 )
                 order_id = cur.lastrowid
