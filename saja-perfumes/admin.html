@@ -616,19 +616,25 @@
       }
 
       async function renderAuthEvents() {
-        const result = await api("/api/admin/auth-events");
-        const events = result.events || [];
-        const rows = events.map((e) =>
-          "<tr><td><strong>" + esc(e.event) + "</strong></td>" +
-          "<td>" + esc(e.user) + "</td>" +
-          "<td style='direction:ltr;text-align:right;white-space:nowrap;'>" + esc(e.ip) + "</td>" +
-          "<td style='max-width:280px;overflow-wrap:anywhere;font-size:.8rem;'>" + esc(e.device || "غير متاح") + "</td>" +
-          "<td style='white-space:nowrap;font-size:.8rem;'>" + esc(String(e.createdAt || "").replace("T"," ").replace("Z","")) + "</td></tr>"
-        ).join("");
-        tabContent.innerHTML =
-          "<p style='margin:0 0 12px;color:var(--ink-muted);font-size:.84rem;'>آخر 200 حدث أمني. تُحذف السجلات تلقائياً بعد 180 يوماً.</p>" +
-          "<div class='table-wrap'><table style='min-width:780px;'><thead><tr><th>الحدث</th><th>الحساب</th><th>عنوان IP</th><th>المتصفح والجهاز</th><th>التوقيت</th></tr></thead>" +
-          "<tbody>" + (rows || "<tr><td colspan='5' style='text-align:center;color:var(--ink-muted);'>لا توجد أحداث مسجلة بعد.</td></tr>") + "</tbody></table></div>";
+        try {
+          const result = await api("/api/admin/auth-events");
+          const events = result.events || [];
+          const rows = events.map((e) =>
+            "<tr><td><strong>" + esc(e.event) + "</strong></td>" +
+            "<td>" + esc(e.user) + "</td>" +
+            "<td style='direction:ltr;text-align:right;white-space:nowrap;'>" + esc(e.ip) + "</td>" +
+            "<td style='max-width:280px;overflow-wrap:anywhere;font-size:.8rem;'>" + esc(e.device || "غير متاح") + "</td>" +
+            "<td style='white-space:nowrap;font-size:.8rem;'>" + esc(String(e.createdAt || "").replace("T"," ").replace("Z","")) + "</td></tr>"
+          ).join("");
+          tabContent.innerHTML =
+            "<p style='margin:0 0 12px;color:var(--ink-muted);font-size:.84rem;'>آخر 200 حدث أمني. تُحذف السجلات تلقائياً بعد 180 يوماً.</p>" +
+            "<div class='table-wrap'><table style='min-width:780px;'><thead><tr><th>الحدث</th><th>الحساب</th><th>عنوان IP</th><th>المتصفح والجهاز</th><th>التوقيت</th></tr></thead>" +
+            "<tbody>" + (rows || "<tr><td colspan='5' style='text-align:center;color:var(--ink-muted);'>لا توجد أحداث مسجلة بعد.</td></tr>") + "</tbody></table></div>";
+        } catch (error) {
+          if (error.message !== "Unauthorized") {
+            tabContent.innerHTML = "<div class='dashboard-error'>تعذّر تحميل سجل الأمان: " + esc(error.message || "الخدمة غير متاحة حالياً.") + "</div>";
+          }
+        }
       }
 
       async function renderSettings() {
