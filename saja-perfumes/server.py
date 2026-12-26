@@ -24,7 +24,6 @@ import re
 import secrets
 import sqlite3
 import threading
-import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
@@ -122,15 +121,11 @@ def render_product_seo(document: str, product: dict, product_id: str) -> str:
         document = document.replace("</head>", script + "</head>", 1)
     return document
 
-# Simple in-memory login rate limiter: ip -> list[timestamp]
-_FAILED_LOGINS: dict[str, list[float]] = {}
-_LOGIN_LOCK = threading.Lock()
 LOGIN_MAX_FAILS = 5
 LOGIN_WINDOW_SEC = 300
 USER_SESSION_COOKIE = "saja_customer_session"
 USER_SESSION_DAYS = 30
 PASSWORD_ITERATIONS = 240_000
-_FAILED_USER_LOGINS: dict[str, list[float]] = {}
 
 DEFAULT_SETTINGS = {
     "brand_name": "سَجَى",
@@ -1021,8 +1016,6 @@ class SajaHandler(BaseHTTPRequestHandler):
                 "INSERT INTO customer_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
                 (hashlib.sha256(token.encode("utf-8")).hexdigest(), user["id"], utc_now(), expires),
             )
-        with _LOGIN_LOCK:
-            _FAILED_USER_LOGINS.pop(key, None)
         self.record_auth_event("login_success", user["id"])
         return self.send_json(
             {"ok": True, "user": {"id": user["id"], "name": user["name"], "email": user["email"]}},
@@ -1307,7 +1300,6 @@ class SajaHandler(BaseHTTPRequestHandler):
     # ---------------- Admin API ----------------
     def handle_admin_login(self) -> None:
         ip = self.client_ip()
-        now = time.time()
         if self.admin_auth_rate_limited():
             return self.send_json(
                 {"error": "محاولات كثيرة خاطئة. انتظر 5 دقائق وحاول مرة أخرى."}, 429
@@ -1322,9 +1314,6 @@ class SajaHandler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(password, ADMIN_PASSWORD):
             self.record_auth_event("admin_login_failed")
             return self.send_json({"error": "كلمة المرور غير صحيحة."}, 401)
-
-        with _LOGIN_LOCK:
-            _FAILED_LOGINS.pop(ip, None)
 
         if not ADMIN_PASSWORD:
             return self.send_json({"error": "تسجيل دخول الإدارة غير مهيأ على الخادم."}, 503)
