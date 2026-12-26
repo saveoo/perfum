@@ -222,7 +222,25 @@
   }
 
   function formatPrice(amount) {
-    return `${amount.toLocaleString("en-US")} ج.م`;
+    return `${Number(amount || 0).toLocaleString("en-US")} ج.م`;
+  }
+
+  function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
+
+  function safeImageUrl(value) {
+    try {
+      const url = new URL(String(value || "images/hero-oud.jpg"), window.location.origin);
+      if (url.origin !== window.location.origin || !/^\/images\/[a-z0-9._/-]+$/i.test(url.pathname) || url.pathname.includes("..")) {
+        return "/images/hero-oud.jpg";
+      }
+      return url.pathname;
+    } catch {
+      return "/images/hero-oud.jpg";
+    }
   }
 
   function findProduct(id) {
@@ -246,45 +264,53 @@
 
   /* ================= Product Card HTML ================= */
   function productCardHTML(p) {
-    const size = selectedSizes[p.id] || 100;
+    const id = String(p.id ?? "");
+    const idAttr = escapeHTML(id);
+    const idUrl = encodeURIComponent(id);
+    const name = escapeHTML(p.name);
+    const family = escapeHTML(p.family);
+    const notes = escapeHTML(p.shortNotes);
+    const image = escapeHTML(safeImageUrl(p.image));
+    const size = selectedSizes[id] || 100;
     const price = p.prices[size];
-    const outOfStock = typeof p.stock === "number" && p.stock <= 0;
+    const outOfStock = typeof p.stock === "number" && Number.isFinite(p.stock) && p.stock <= 0;
+    const badge = escapeHTML(p.badge);
     const badgeHtml = outOfStock
       ? `<span class="product-badge" style="background:#f9ebe9; color:var(--danger);">نفد المخزون</span>`
-      : p.badge
-        ? `<span class="product-badge">${p.badge}</span>`
+      : badge
+        ? `<span class="product-badge">${badge}</span>`
         : "";
 
-    const wished = wishlist.includes(p.id);
+    const wished = wishlist.includes(id);
     return `
-      <article class="product-card" data-id="${p.id}" data-reveal>
+      <article class="product-card" data-id="${idAttr}" data-reveal>
         <div style="position:relative;">
-          <button type="button" class="wishlist-btn ${wished ? "is-active" : ""}" data-wish="${p.id}" aria-pressed="${wished}" aria-label="إضافة ${p.name} إلى المفضّلة">
+          <button type="button" class="wishlist-btn ${wished ? "is-active" : ""}" data-wish="${idAttr}" aria-pressed="${wished}" aria-label="إضافة ${name} إلى المفضّلة">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
             </svg>
           </button>
-          <a class="product-image-link" href="product.html?id=${p.id}" aria-label="عرض صفحة عطر ${p.name}">
-            <img src="${p.image}" alt="زجاجة عطر ${p.name}" loading="lazy" width="600" height="600" />
+          <a class="product-image-link" href="product.html?id=${idUrl}" aria-label="عرض صفحة عطر ${name}">
+            <img src="${image}" alt="زجاجة عطر ${name}" loading="lazy" width="600" height="600" />
             ${badgeHtml}
           </a>
         </div>
         <div class="product-info">
           <div class="product-meta">
-            <span class="product-family">${p.family}</span>
-            <span class="product-price" data-price-for="${p.id}">${formatPrice(price)}</span>
+            <span class="product-family">${family}</span>
+            <span class="product-price" data-price-for="${idAttr}">${formatPrice(price)}</span>
           </div>
           <h3 class="product-name">
-            <a href="product.html?id=${p.id}">${p.name}</a>
+            <a href="product.html?id=${idUrl}">${name}</a>
           </h3>
-          <p class="product-notes">${p.shortNotes}</p>
-          <div class="size-row" role="group" aria-label="اختيار الحجم لعطر ${p.name}">
-            <button type="button" class="size-pill ${size === 50 ? "is-selected" : ""}" data-size="50" data-product="${p.id}">50 مل</button>
-            <button type="button" class="size-pill ${size === 100 ? "is-selected" : ""}" data-size="100" data-product="${p.id}">100 مل</button>
+          <p class="product-notes">${notes}</p>
+          <div class="size-row" role="group" aria-label="اختيار الحجم لعطر ${name}">
+            <button type="button" class="size-pill ${size === 50 ? "is-selected" : ""}" data-size="50" data-product="${idAttr}">50 مل</button>
+            <button type="button" class="size-pill ${size === 100 ? "is-selected" : ""}" data-size="100" data-product="${idAttr}">100 مل</button>
           </div>
           <div class="card-actions">
-            <button type="button" class="btn btn-primary" data-add="${p.id}" ${outOfStock ? "disabled" : ""}>${outOfStock ? "نفد المخزون" : "أضف إلى السلة"}</button>
-            <a class="btn btn-ghost" href="product.html?id=${p.id}">عرض المنتج</a>
+            <button type="button" class="btn btn-primary" data-add="${idAttr}" ${outOfStock ? "disabled" : ""}>${outOfStock ? "نفد المخزون" : "أضف إلى السلة"}</button>
+            <a class="btn btn-ghost" href="product.html?id=${idUrl}">عرض المنتج</a>
           </div>
         </div>
       </article>
@@ -404,7 +430,7 @@
     const productDescription = (product.shortNotes ? `${product.shortNotes}. ` : "") + (product.description || `اكتشف عطر ${product.name} من دار سَجَى.`);
     const productUrl = new URL("product.html", window.location.origin);
     productUrl.searchParams.set("id", product.id);
-    const productImage = new URL(product.image || "images/hero-oud.jpg", window.location.href).href;
+    const productImage = new URL(safeImageUrl(product.image), window.location.origin).href;
     const setMeta = (kind, name, value) => {
       let node = document.head.querySelector(`meta[${kind}="${name}"]`);
       if (!node) {
@@ -466,21 +492,34 @@
     let currentSize = 100;
     let currentQty = 1;
 
+    const productName = escapeHTML(product.name);
+    const productFamily = escapeHTML(product.family);
+    const productCategory = encodeURIComponent(String(product.category || ""));
+    const productImageSafe = escapeHTML(safeImageUrl(product.image));
+    const productBadge = escapeHTML(product.badge);
+    const productDescriptionSafe = escapeHTML(product.description);
+    const productStorySafe = escapeHTML(product.story);
+    const topNotesSafe = escapeHTML(product.pyramid?.top);
+    const heartNotesSafe = escapeHTML(product.pyramid?.heart);
+    const baseNotesSafe = escapeHTML(product.pyramid?.base);
+    const longevityValue = Math.min(100, Math.max(0, Number(product.longevity) || 0));
+    const sillageValue = Math.min(100, Math.max(0, Number(product.sillage) || 0));
+
     pdpRoot.innerHTML = `
       <div class="pdp-layout">
         <div class="pdp-gallery">
           <div class="pdp-main-frame">
-            <img src="${product.image}" alt="زجاجة عطر ${product.name}" width="800" height="900" />
-            ${product.badge ? `<span class="product-badge">${product.badge}</span>` : ""}
+            <img src="${productImageSafe}" alt="زجاجة عطر ${productName}" width="800" height="900" />
+            ${product.badge ? `<span class="product-badge">${productBadge}</span>` : ""}
           </div>
         </div>
 
         <div class="pdp-info">
-          <a href="shop.html?category=${product.category}" class="pdp-family">${product.family}</a>
-          <h1 class="pdp-title">${product.name}</h1>
+          <a href="shop.html?category=${productCategory}" class="pdp-family">${productFamily}</a>
+          <h1 class="pdp-title">${productName}</h1>
           <p class="pdp-price" id="pdp-price">${formatPrice(product.prices[currentSize])}</p>
-          <p class="pdp-desc">${product.description}</p>
-          <p class="pdp-story">${product.story}</p>
+          <p class="pdp-desc">${productDescriptionSafe}</p>
+          <p class="pdp-story">${productStorySafe}</p>
 
           <div class="pdp-control-block">
             <span class="pdp-control-label">اختر الحجم</span>
@@ -504,20 +543,20 @@
           <div class="pdp-specs">
             <div class="pdp-spec-head">الهرم العطري</div>
             <div class="pdp-notes-list">
-              <div><strong>المقدمة</strong><span>${product.pyramid.top}</span></div>
-              <div><strong>القلب</strong><span>${product.pyramid.heart}</span></div>
-              <div><strong>القاعدة</strong><span>${product.pyramid.base}</span></div>
+              <div><strong>المقدمة</strong><span>${topNotesSafe}</span></div>
+              <div><strong>القلب</strong><span>${heartNotesSafe}</span></div>
+              <div><strong>القاعدة</strong><span>${baseNotesSafe}</span></div>
             </div>
           </div>
 
           <div class="meter-grid pdp-meters">
             <div>
-              <div class="meter-label"><span>الثبات</span><span>${product.longevity}%</span></div>
-              <div class="meter-track"><div class="meter-fill" style="width: ${product.longevity}%"></div></div>
+              <div class="meter-label"><span>الثبات</span><span>${longevityValue}%</span></div>
+              <div class="meter-track"><div class="meter-fill" style="width: ${longevityValue}%"></div></div>
             </div>
             <div>
-              <div class="meter-label"><span>الفوحان</span><span>${product.sillage}%</span></div>
-              <div class="meter-track"><div class="meter-fill" style="width: ${product.sillage}%"></div></div>
+              <div class="meter-label"><span>الفوحان</span><span>${sillageValue}%</span></div>
+              <div class="meter-track"><div class="meter-fill" style="width: ${sillageValue}%"></div></div>
             </div>
           </div>
 
@@ -579,9 +618,7 @@
     const revFb = document.getElementById("review-feedback");
 
     const reviewAccess = document.getElementById("review-access-message");
-    const escapeReviewText = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[ch]);
+    const escapeReviewText = escapeHTML;
 
     async function loadReviews() {
       if (!revList || !revSummary) return;
@@ -728,23 +765,32 @@
       .map((item) => {
         const p = findProduct(item.id);
         if (!p) return "";
-        const linePrice = p.prices[item.size] * item.qty;
+        const productId = String(p.id);
+        const productIdAttr = escapeHTML(productId);
+        const productUrl = `product.html?id=${encodeURIComponent(productId)}`;
+        const productName = escapeHTML(p.name);
+        const productFamily = escapeHTML(p.family);
+        const productImage = escapeHTML(safeImageUrl(p.image));
+        const itemIdAttr = escapeHTML(item.id);
+        const size = Number(item.size) || 100;
+        const qty = Math.max(1, Number(item.qty) || 1);
+        const linePrice = p.prices[size] * qty;
         return `
           <div class="cart-item">
-            <a href="product.html?id=${p.id}">
-              <img src="${p.image}" alt="${p.name}" width="74" height="74" />
+            <a href="${productUrl}">
+              <img src="${productImage}" alt="${productName}" width="74" height="74" />
             </a>
             <div>
               <div class="cart-item-top">
-                <h3 class="cart-item-name"><a href="product.html?id=${p.id}">${p.name}</a></h3>
-                <button type="button" class="remove-btn" data-remove="${item.id}" data-size="${item.size}">حذف</button>
+                <h3 class="cart-item-name"><a href="${productUrl}">${productName}</a></h3>
+                <button type="button" class="remove-btn" data-remove="${itemIdAttr}" data-size="${size}">حذف</button>
               </div>
-              <p class="cart-item-size">الحجم: ${item.size} مل</p>
+              <p class="cart-item-size">الحجم: ${size} مل</p>
               <div class="cart-item-bottom">
                 <div class="qty-control" aria-label="الكمية">
-                  <button type="button" data-qty-delta="-1" data-id="${item.id}" data-size="${item.size}" aria-label="إنقاص الكمية">−</button>
-                  <span>${item.qty}</span>
-                  <button type="button" data-qty-delta="1" data-id="${item.id}" data-size="${item.size}" aria-label="زيادة الكمية">+</button>
+                  <button type="button" data-qty-delta="-1" data-id="${itemIdAttr}" data-size="${size}" aria-label="إنقاص الكمية">−</button>
+                  <span>${qty}</span>
+                  <button type="button" data-qty-delta="1" data-id="${itemIdAttr}" data-size="${size}" aria-label="زيادة الكمية">+</button>
                 </div>
                 <span class="cart-item-price">${formatPrice(linePrice)}</span>
               </div>
@@ -752,7 +798,7 @@
           </div>
         `;
       })
-      .join("");
+      .join("");;
   }
 
   function setPageInert(on) {
@@ -1131,11 +1177,17 @@
       <div class="container">
         <h2 class="section-title" style="margin-bottom:18px;">شوهد مؤخراً</h2>
         <div class="recent-grid">
-          ${others.map((p) => `
-            <a class="recent-card" href="product.html?id=${p.id}">
-              <img src="${p.image}" alt="${p.name}" width="64" height="64" />
-              <div><strong>${p.name}</strong><span>${p.family} — ${formatPrice(p.prices[100])}</span></div>
-            </a>`).join("")}
+          ${others.map((p) => {
+            const id = encodeURIComponent(String(p.id));
+            const name = escapeHTML(p.name);
+            const family = escapeHTML(p.family);
+            const image = escapeHTML(safeImageUrl(p.image));
+            return `
+              <a class="recent-card" href="product.html?id=${id}">
+                <img src="${image}" alt="${name}" width="64" height="64" />
+                <div><strong>${name}</strong><span>${family} — ${formatPrice(p.prices[100])}</span></div>
+              </a>`;
+          }).join("")}
         </div>
       </div>`;
     anchor.after(sec);
@@ -1207,17 +1259,22 @@
         return;
       }
       const p = pickProduct();
+      const quizProductId = encodeURIComponent(String(p.id));
+      const quizProductName = escapeHTML(p.name);
+      const quizProductImage = escapeHTML(safeImageUrl(p.image));
+      const quizProductFamily = escapeHTML(p.family);
+      const quizProductDescription = escapeHTML(p.description);
       root.innerHTML = `
         <div class="quiz-result">
-          <img src="${p.image}" alt="${p.name}" />
+          <img src="${quizProductImage}" alt="${quizProductName}" />
           <div>
             <p class="quiz-step-label">ترشيح دار سَجَى لك</p>
-            <h2 class="quiz-question" style="margin-bottom:8px;">${p.name}</h2>
-            <p style="color:var(--accent); font-weight:500; margin:0 0 12px;">${p.family} — ${formatPrice(p.prices[100])}</p>
-            <p style="color:var(--ink-muted); margin:0 0 20px;">${p.description}</p>
+            <h2 class="quiz-question" style="margin-bottom:8px;">${quizProductName}</h2>
+            <p style="color:var(--accent); font-weight:500; margin:0 0 12px;">${quizProductFamily} — ${formatPrice(p.prices[100])}</p>
+            <p style="color:var(--ink-muted); margin:0 0 20px;">${quizProductDescription}</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <a href="product.html?id=${p.id}" class="btn btn-primary">عرض صفحة العطر</a>
-              <button type="button" class="btn btn-ghost" data-add="${p.id}">أضف للسلة</button>
+              <a href="product.html?id=${quizProductId}" class="btn btn-primary">عرض صفحة العطر</a>
+              <button type="button" class="btn btn-ghost" data-add="${quizProductId}">أضف للسلة</button>
               <button type="button" class="btn btn-ghost" id="quiz-restart">إعادة الاختبار</button>
             </div>
           </div>
