@@ -146,6 +146,15 @@ class CouponEligibilityTests(unittest.TestCase):
         coupon = {"active": 1, "expires_at": "", "usage_limit": 0}
         self.assertTrue(server.coupon_is_usable(coupon, 999999, "2026-12-27"))
 
+    def test_coupon_eligibility_accepts_sqlite_rows(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE coupons (code TEXT, percent INTEGER, active INTEGER, expires_at TEXT, usage_limit INTEGER)")
+        conn.execute("INSERT INTO coupons VALUES ('TEST10', 10, 1, '2026-12-31', 4)")
+        row = conn.execute("SELECT code, percent, active, expires_at, usage_limit FROM coupons").fetchone()
+        self.assertTrue(server.coupon_is_usable(row, 3, "2026-12-27"))
+        conn.close()
+
 
 class CairoDateRangeTests(unittest.TestCase):
     def test_inclusive_cairo_day_maps_to_utc_half_open_interval(self):
