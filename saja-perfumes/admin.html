@@ -368,10 +368,10 @@
       }
 
       function renderSalesChart(s) {
-        const current = [...(s.dailySales || [])].reverse();
-        const previous = [...(s.previousDailySales || [])].reverse();
+        const current = s.dailySales || [];
+        const previous = s.previousDailySales || [];
         const maxValue = Math.max(1, ...current.map((d) => Number(d.revenue) || 0), ...previous.map((d) => Number(d.revenue) || 0));
-        const x = (i) => 48 + i * 102;
+        const x = (i) => 672 - i * 102;
         const y = (value) => 160 - (Math.max(0, Number(value) || 0) / maxValue) * 118;
         const currentPoints = current.map((d, i) => x(i) + "," + y(d.revenue)).join(" ");
         const previousPoints = previous.map((d, i) => x(i) + "," + y(d.revenue)).join(" ");
