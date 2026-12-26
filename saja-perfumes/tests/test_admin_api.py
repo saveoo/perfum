@@ -91,6 +91,35 @@ class AdminApiLogicTests(unittest.TestCase):
         self.assertEqual(order["statusHistory"][0]["newStatus"], "new")
         self.assertEqual(order["internalNotes"][0]["note"], "ملاحظة اختبارية")
 
+    def test_pagination_handles_hundreds_of_fake_orders(self):
+        with server.get_conn() as conn:
+            for order_id in range(200, 450):
+                self.insert_order(conn, order_id, "عميل تجريبي " + str(order_id), "01033333333",
+                                  "الجيزة", "new", "2026-12-27T12:00:00+00:00", 100, [])
+        handler, captured = self.handler()
+        handler.handle_admin_orders({"page": ["11"], "limit": ["25"]})
+        payload = captured["payload"]
+        self.assertEqual(payload["total"], 253)
+        self.assertEqual(payload["pages"], 11)
+        self.assertEqual(len(payload["orders"]), 3)
+
+    def test_empty_order_list_is_returned_as_empty_not_as_an_error(self):
+        with server.get_conn() as conn:
+            conn.execute("DELETE FROM orders")
+        handler, captured = self.handler()
+        handler.handle_admin_orders({"page": ["1"], "limit": ["25"]})
+        self.assertEqual(captured["status"], 200)
+        self.assertEqual(captured["payload"]["total"], 0)
+        self.assertEqual(captured["payload"]["orders"], [])
+
+    def test_long_customer_name_is_preserved_in_order_detail_data(self):
+        long_name = "اسم عميل طويل " + ("سَجَى " * 60)
+        with server.get_conn() as conn:
+            conn.execute("UPDATE orders SET customer_name = ? WHERE id = 101", (long_name,))
+        handler, captured = self.handler()
+        handler.handle_admin_order_detail("101")
+        self.assertEqual(captured["payload"]["order"]["name"], long_name)
+
 
 if __name__ == "__main__":
     unittest.main()
