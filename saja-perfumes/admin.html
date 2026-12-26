@@ -706,6 +706,14 @@
         tabContent.prepend(box);
       }
 
+      function showInlineNotice(message, success = true) {
+        const notice = document.createElement("p");
+        notice.className = success ? "form-feedback is-success" : "dashboard-error";
+        notice.setAttribute("role", success ? "status" : "alert");
+        notice.textContent = message;
+        tabContent.prepend(notice);
+      }
+
       function bindOrderStatusSelects() {
         tabContent.querySelectorAll("[data-order-status]").forEach((sel) => {
           sel.dataset.previousStatus = sel.value;
@@ -1003,10 +1011,10 @@
         document.getElementById("add-coupon-form").addEventListener("submit", async (event) => {
           event.preventDefault(); const form = event.currentTarget; const button = form.querySelector("button"); button.disabled = true;
           let feedback = form.querySelector("[data-form-feedback]");
-          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.formFeedback = "1"; form.append(feedback); }
+          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.formFeedback = "1"; feedback.setAttribute("role", "status"); form.append(feedback); }
           try {
             await api("/api/admin/coupons", { method: "POST", body: JSON.stringify({ code: form.code.value, percent: Number(form.percent.value), expiresAt: form.expiresAt.value, usageLimit: Number(form.usageLimit.value) }) });
-            await renderCoupons();
+            await renderCoupons(); showInlineNotice("تم حفظ كود الخصم بنجاح ✓");
           } catch (err) { feedback.textContent = err.message || "تعذّر حفظ الكود."; feedback.className = "form-feedback is-error"; }
           finally { button.disabled = false; }
         });
@@ -1014,7 +1022,7 @@
           const row = button.closest("tr"); button.disabled = true;
           try {
             await api("/api/admin/coupons/" + encodeURIComponent(button.dataset.saveCoupon), { method: "PATCH", body: JSON.stringify({ usageLimit: Number(row.querySelector("[data-coupon-limit]").value), expiresAt: row.querySelector("[data-coupon-expiry]").value }) });
-            await renderCoupons();
+            await renderCoupons(); showInlineNotice("تم تحديث صلاحية وحد استخدام الكود ✓");
           } catch (err) { button.disabled = false; alert(err.message || "تعذّر حفظ إعدادات الكود."); }
         }));
         tabContent.querySelectorAll("[data-toggle-coupon]").forEach((button) => button.addEventListener("click", async () => {
