@@ -400,6 +400,66 @@
 
     document.title = `${product.name} — سَجَى`;
 
+    // Product SEO follows the catalog record instead of a generic template.
+    const productDescription = (product.shortNotes ? `${product.shortNotes}. ` : "") + (product.description || `اكتشف عطر ${product.name} من دار سَجَى.`);
+    const productUrl = new URL("product.html", window.location.origin);
+    productUrl.searchParams.set("id", product.id);
+    const productImage = new URL(product.image || "images/hero-oud.jpg", window.location.href).href;
+    const setMeta = (kind, name, value) => {
+      let node = document.head.querySelector(`meta[${kind}="${name}"]`);
+      if (!node) {
+        node = document.createElement("meta");
+        node.setAttribute(kind, name);
+        document.head.appendChild(node);
+      }
+      node.setAttribute("content", value);
+    };
+    const descriptionNode = document.querySelector('meta[name="description"]');
+    if (descriptionNode) descriptionNode.setAttribute("content", productDescription.slice(0, 300));
+    let canonicalNode = document.querySelector('link[rel="canonical"]');
+    if (!canonicalNode) {
+      canonicalNode = document.createElement("link");
+      canonicalNode.rel = "canonical";
+      document.head.appendChild(canonicalNode);
+    }
+    canonicalNode.href = productUrl.href;
+    setMeta("property", "og:type", "product");
+    setMeta("property", "og:title", document.title);
+    setMeta("property", "og:description", productDescription.slice(0, 300));
+    setMeta("property", "og:url", productUrl.href);
+    setMeta("property", "og:image", productImage);
+    setMeta("name", "twitter:card", "summary_large_image");
+    setMeta("name", "twitter:title", document.title);
+    setMeta("name", "twitter:description", productDescription.slice(0, 300));
+    setMeta("name", "twitter:image", productImage);
+    let productSchema = document.getElementById("product-jsonld");
+    if (!productSchema) {
+      productSchema = document.createElement("script");
+      productSchema.id = "product-jsonld";
+      productSchema.type = "application/ld+json";
+      document.head.appendChild(productSchema);
+    }
+    const prices = [Number(product.prices[50]), Number(product.prices[100])].filter((price) => Number.isFinite(price) && price > 0);
+    productSchema.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: product.name,
+      description: productDescription,
+      image: [productImage],
+      sku: product.id,
+      category: product.family,
+      brand: { "@type": "Brand", name: "سَجَى" },
+      offers: {
+        "@type": "AggregateOffer",
+        priceCurrency: "EGP",
+        lowPrice: Math.min(...prices),
+        highPrice: Math.max(...prices),
+        offerCount: prices.length,
+        availability: Number(product.stock) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        url: productUrl.href
+      }
+    });
+
     const crumbName = document.getElementById("pdp-crumb-name");
     if (crumbName) crumbName.textContent = product.name;
 
