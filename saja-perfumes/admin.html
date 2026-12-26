@@ -89,6 +89,9 @@
     .recent-order-total { font-size:.82rem; font-weight:700; font-variant-numeric:tabular-nums; }
     .dashboard-link { padding:0; border:0; background:none; color:var(--accent); font:inherit; font-size:.8rem; cursor:pointer; }
     .dashboard-error { padding:14px 16px; border:1px solid var(--line); border-radius:var(--radius-md); color:var(--danger); background:var(--surface); }
+    .order-status-feedback { display:block; margin-top:5px; font-size:.72rem; max-width:180px; }
+    .order-status-feedback.is-success { color:var(--success); }
+    .order-status-feedback.is-error { color:var(--danger); }
     @media (max-width:1100px) { .kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
     @media (max-width:760px) { .dashboard-insights { grid-template-columns:1fr; } .dashboard-head { align-items:flex-start; flex-direction:column; } .dashboard-tools { width:100%; justify-content:space-between; } }
     @media (max-width:520px) { .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .kpi-card { padding:13px; } .kpi-card strong { font-size:1.15rem; } .dashboard-panel { padding:15px; } .sales-axis { font-size:.62rem; } }
@@ -218,6 +221,12 @@
     (() => {
       const TOKEN_KEY = "saja_admin_token";
       const fmt = (n) => `${Number(n).toLocaleString("en-US")} ج.م`;
+      const fmtDate = (value, withTime = true) => {
+        if (!value) return "—";
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "—";
+        return new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", year: "numeric", month: "short", day: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(date);
+      };
       const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       })[ch]);
@@ -308,7 +317,7 @@
           const statusLabels = { new: "جديد", confirmed: "مؤكد", shipped: "تم الشحن", delivered: "تم التوصيل", cancelled: "ملغي" };
           const recent = s.recentOrders || [];
           const recentHtml = recent.length ? recent.map((o) =>
-            '<div class="recent-order"><div><strong>طلب #' + Number(o.id) + ' · ' + esc(o.name) + '</strong><br><small>' + esc(statusLabels[o.status] || o.status) + ' · ' + esc(String(o.createdAt || "").replace("T", " ").replace("Z", "")) + '</small></div><span class="recent-order-total">' + fmt(o.total) + '</span></div>'
+            '<div class="recent-order"><div><strong>طلب #' + Number(o.id) + ' · ' + esc(o.name) + '</strong><br><small>' + esc(statusLabels[o.status] || o.status) + ' · ' + esc(fmtDate(o.createdAt)) + '</small></div><span class="recent-order-total">' + fmt(o.total) + '</span></div>'
           ).join("") : '<div class="dashboard-empty">لا توجد طلبات حتى الآن.</div>';
 
           dashboardInsights.innerHTML =
@@ -351,7 +360,7 @@
             .grand{font-weight:700;font-size:18px;border-top:2px solid #1c1a17;padding-top:8px;margin-top:6px}
             @media print{button{display:none}}
           </style></head><body>
-          <h1>دار سَجَى للعطور</h1><p class="muted">فاتورة / بوليصة شحن — طلب #${o.id} — ${o.createdAt.replace("T"," ").replace("Z","")}</p>
+          <h1>دار سَجَى للعطور</h1><p class="muted">فاتورة / بوليصة شحن — طلب #${o.id} — ${fmtDate(o.createdAt)}</p>
           <hr/>
           <p><strong>العميل:</strong> ${esc(o.name)}<br/><strong>الموبايل:</strong> ${esc(o.phone)}<br/><strong>العنوان:</strong> ${esc(o.governorate)} — ${esc(o.address)}${o.notes ? `<br/><strong>ملاحظات:</strong> ${esc(o.notes)}` : ""}</p>
           <table><thead><tr><th>المنتج</th><th>الحجم</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
@@ -370,14 +379,28 @@
       async function loadTab(tab) {
         activeTab = tab;
         document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
-        if (tab === "orders") return renderOrders();
-        if (tab === "products") return renderProducts();
-        if (tab === "coupons") return renderCoupons();
-        if (tab === "reviews") return renderReviews();
-        if (tab === "messages") return renderMessages();
-        if (tab === "auth-events") return renderAuthEvents();
-        if (tab === "settings") return renderSettings();
-        return renderNewsletter();
+        const hadContent = Boolean(tabContent.innerHTML.trim());
+        const loading = document.createElement("p");
+        loading.id = "tab-load-state"; loading.className = "dashboard-panel-note"; loading.setAttribute("role", "status"); loading.textContent = "جارٍ تحميل البيانات…";
+        if (hadContent) tabContent.prepend(loading); else tabContent.innerHTML = `<div class="dashboard-panel" role="status">جارٍ تحميل البيانات…</div>`;
+        try {
+          if (tab === "orders") await renderOrders();
+          else if (tab === "products") await renderProducts();
+          else if (tab === "coupons") await renderCoupons();
+          else if (tab === "reviews") await renderReviews();
+          else if (tab === "messages") await renderMessages();
+          else if (tab === "auth-events") await renderAuthEvents();
+          else if (tab === "settings") await renderSettings();
+          else await renderNewsletter();
+        } catch (err) {
+          if (err.message === "Unauthorized") return;
+          const message = esc(err.message || "تحقق من اتصال الخادم ثم أعد المحاولة.");
+          if (hadContent) { tabContent.querySelector("#tab-load-state")?.remove(); tabContent.insertAdjacentHTML("afterbegin", `<div class="dashboard-error" role="alert">تعذّر تحديث البيانات؛ المحتوى الظاهر قديم. ${message} <button type="button" class="dashboard-link" data-retry-tab>إعادة المحاولة</button></div>`); }
+          else tabContent.innerHTML = `<div class="dashboard-error" role="alert">تعذّر تحميل البيانات. ${message} <button type="button" class="dashboard-link" data-retry-tab>إعادة المحاولة</button></div>`;
+          tabContent.querySelector("[data-retry-tab]")?.addEventListener("click", () => loadTab(tab));
+          return;
+        }
+        tabContent.querySelector("#tab-load-state")?.remove();
       }
 
       async function renderOrders() {
@@ -401,7 +424,7 @@
                 <td><strong>${fmt(o.total)}</strong>${o.discountAmount ? `<br/><small style="color:var(--success);">خصم ${esc(o.discountCode)}: −${fmt(o.discountAmount)}</small>` : ""}<br/><small style="color:var(--ink-muted);">شحن: ${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</small></td>
                 <td><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
                 <td><button type="button" class="btn btn-ghost" data-print-order="${o.id}" style="min-height:34px; padding-inline:10px; font-size:0.82rem;">طباعة</button></td>
-                <td style="font-size:0.82rem; color:var(--ink-muted);">${o.createdAt.replace("T", " ").replace("Z", "")}</td>
+                <td style="font-size:0.82rem; color:var(--ink-muted);">${fmtDate(o.createdAt)}</td>
               </tr>`).join("")}
             </tbody>
           </table></div>`;
@@ -419,9 +442,21 @@
           });
         });
         tabContent.querySelectorAll("[data-order-status]").forEach((sel) => {
+          sel.dataset.previousStatus = sel.value;
           sel.addEventListener("change", async () => {
-            await api(`/api/admin/orders/${sel.dataset.orderStatus}`, { method: "PATCH", body: JSON.stringify({ status: sel.value }) });
-            loadSummary();
+            const previous = sel.dataset.previousStatus;
+            const next = sel.value;
+            if (next === "cancelled" && !confirm("هل أنت متأكد من إلغاء هذا الطلب؟ سيُعاد المخزون إلى المتاح.")) { sel.value = previous; return; }
+            sel.disabled = true;
+            let feedback = sel.parentElement.querySelector(".order-status-feedback");
+            if (!feedback) { feedback = document.createElement("small"); feedback.className = "order-status-feedback"; sel.insertAdjacentElement("afterend", feedback); }
+            feedback.textContent = "جارٍ الحفظ…"; feedback.setAttribute("role", "status");
+            try {
+              await api(`/api/admin/orders/${sel.dataset.orderStatus}`, { method: "PATCH", body: JSON.stringify({ status: next }) });
+              sel.dataset.previousStatus = next; feedback.textContent = "تم الحفظ ✓"; feedback.className = "order-status-feedback is-success"; loadSummary();
+            } catch (err) {
+              sel.value = previous; feedback.textContent = err.message === "Unauthorized" ? "انتهت الجلسة." : (err.message || "تعذّر حفظ الحالة."); feedback.className = "order-status-feedback is-error";
+            } finally { sel.disabled = false; }
           });
         });
       }
@@ -554,7 +589,7 @@
               <tr>
                 <td><strong style="direction:ltr; display:inline-block;">${esc(c.code)}</strong></td>
                 <td>${c.percent}%</td>
-                <td style="font-size:0.82rem; color:var(--ink-muted);">${c.createdAt.replace("T", " ").replace("Z", "")}</td>
+                <td style="font-size:0.82rem; color:var(--ink-muted);">${fmtDate(c.createdAt)}</td>
                 <td><button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-coupon="${esc(c.code)}">حذف</button></td>
               </tr>`).join("") : `<tr><td colspan="4" style="text-align:center; color:var(--ink-muted);">لا توجد أكواد خصم.</td></tr>`}
             </tbody>
@@ -562,13 +597,19 @@
         document.getElementById("add-coupon-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           const f = e.target;
-          await api("/api/admin/coupons", { method: "POST", body: JSON.stringify({ code: f.code.value, percent: Number(f.percent.value) }) });
-          renderCoupons();
+          const btn = f.querySelector('button[type="submit"]'); const oldLabel = btn.textContent; btn.disabled = true; btn.textContent = "جارٍ الحفظ…";
+          let feedback = f.querySelector("[data-form-feedback]");
+          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.formFeedback = "1"; feedback.className = "form-feedback"; f.append(feedback); }
+          try { await api("/api/admin/coupons", { method: "POST", body: JSON.stringify({ code: f.code.value, percent: Number(f.percent.value) }) }); feedback.textContent = "تم حفظ الكود بنجاح ✓"; feedback.className = "form-feedback is-success"; await renderCoupons(); }
+          catch (err) { feedback.textContent = err.message || "تعذّر حفظ الكود."; feedback.className = "form-feedback is-error"; }
+          finally { btn.disabled = false; btn.textContent = oldLabel; }
         });
         tabContent.querySelectorAll("[data-del-coupon]").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            await api(`/api/admin/coupons/${btn.dataset.delCoupon}`, { method: "DELETE" });
-            renderCoupons();
+            if (!confirm(`هل تريد حذف كود الخصم ${btn.dataset.delCoupon} نهائياً؟`)) return;
+            btn.disabled = true;
+            try { await api(`/api/admin/coupons/${btn.dataset.delCoupon}`, { method: "DELETE" }); await renderCoupons(); }
+            catch (err) { btn.disabled = false; alert(err.message || "تعذّر حذف الكود."); }
           });
         });
       }
@@ -584,7 +625,7 @@
                 <td><strong>${esc(m.name)}</strong></td>
                 <td style="direction:ltr; text-align:right; font-size:0.84rem;">${esc(m.phone || "")}<br/>${esc(m.email || "")}</td>
                 <td>${esc(m.message)}</td>
-                <td style="font-size:0.82rem; color:var(--ink-muted);">${m.createdAt.replace("T", " ").replace("Z", "")}</td>
+                <td style="font-size:0.82rem; color:var(--ink-muted);">${fmtDate(m.createdAt)}</td>
               </tr>`).join("") : `<tr><td colspan="5" style="text-align:center; color:var(--ink-muted);">لا توجد رسائل بعد.</td></tr>`}
             </tbody>
           </table></div>`;
@@ -624,7 +665,7 @@
             "<td>" + esc(e.user) + "</td>" +
             "<td style='direction:ltr;text-align:right;white-space:nowrap;'>" + esc(e.ip) + "</td>" +
             "<td style='max-width:280px;overflow-wrap:anywhere;font-size:.8rem;'>" + esc(e.device || "غير متاح") + "</td>" +
-            "<td style='white-space:nowrap;font-size:.8rem;'>" + esc(String(e.createdAt || "").replace("T"," ").replace("Z","")) + "</td></tr>"
+            "<td style='white-space:nowrap;font-size:.8rem;'>" + esc(fmtDate(e.createdAt)) + "</td></tr>"
           ).join("");
           tabContent.innerHTML =
             "<p style='margin:0 0 12px;color:var(--ink-muted);font-size:.84rem;'>آخر 200 حدث أمني. تُحذف السجلات تلقائياً بعد 180 يوماً.</p>" +
@@ -700,7 +741,7 @@
           <div class="table-wrap"><table>
             <thead><tr><th>#</th><th>البريد الإلكتروني</th><th>تاريخ الاشتراك</th></tr></thead>
             <tbody>${subscribers.length ? subscribers.map((s) => `
-              <tr><td>${s.id}</td><td style="direction:ltr; text-align:right;">${esc(s.email)}</td><td>${s.createdAt.replace("T", " ").replace("Z", "")}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center; color:var(--ink-muted);">لا يوجد مشتركون بعد.</td></tr>`}
+              <tr><td>${s.id}</td><td style="direction:ltr; text-align:right;">${esc(s.email)}</td><td>${fmtDate(s.createdAt)}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center; color:var(--ink-muted);">لا يوجد مشتركون بعد.</td></tr>`}
             </tbody>
           </table></div>`;
         const exp = document.getElementById("export-nl-csv");
