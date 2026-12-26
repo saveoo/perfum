@@ -1507,29 +1507,221 @@ class SajaHandler(BaseHTTPRequestHandler):
             for r in rows
         ]})
 
-    def handle_admin_orders(self) -> None:
+    def _admin_order_where(self, qs: dict) -> tuple[str, list]:
+        clauses = []
+        params: list = []
+        search = str((qs.get("q") or [""])[0]).strip()[:100]
+        if search:
+            like = f"%{search}%"
+            clauses.append("(CAST(id AS TEXT) LIKE ? OR customer_name LIKE ? OR phone LIKE ?)")
+            params.extend([like, like, like])
+        status = str((qs.get("status") or [""])[0]).strip()
+        if status and status != "all":
+            if status not in ALLOWED_STATUSES:
+                raise ValueError("مرشح الحالة غير صالح.")
+            clauses.append("status = ?")
+            params.append(status)
+        date_from = str((qs.get("from") or [""])[0]).strip()
+        date_to = str((qs.get("to") or [""])[0]).strip()
+        if date_from:
+            start_utc, _ = cairo_date_bounds(date_from, date_from)
+            clauses.append("created_at >= ?")
+            params.append(start_utc)
+        if date_to:
+            _, end_utc = cairo_date_bounds(date_to, date_to)
+            clauses.append("created_at < ?")
+            params.append(end_utc)
+        return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
+
+    def handle_admin_orders(self, qs: dict) -> None:
+        try:
+            where, params = self._admin_order_where(qs)
+            page = max(1, int((qs.get("page") or ["1"])[0]))
+            page_size = min(ADMIN_PAGE_SIZE_MAX, max(1, int((qs.get("limit") or [str(ADMIN_PAGE_SIZE_DEFAULT)])[0])))
+        except (ValueError, TypeError):
+            return self.send_json({"error": "معايير البحث أو التصفية غير صالحة."}, 400)
         with get_conn() as conn:
-            rows = conn.execute("SELECT * FROM orders ORDER BY id DESC").fetchall()
-        orders = [
-            {
-                "id": r["id"],
-                "name": r["customer_name"],
-                "phone": r["phone"],
-                "governorate": r["governorate"],
-                "address": r["address"],
-                "notes": r["notes"],
-                "items": json.loads(r["items_json"]),
-                "subtotal": r["subtotal"],
-                "discountCode": r["discount_code"],
-                "discountAmount": r["discount_amount"],
-                "shippingFee": r["shipping_fee"],
-                "total": r["total"],
-                "status": r["status"],
-                "createdAt": r["created_at"],
-            }
-            for r in rows
-        ]
-        self.send_json({"orders": orders})
+            total = int(conn.execute("SELECT COUNT(*) FROM orders" + where, params).fetchone()[0])
+            rows = conn.execute(
+                "SELECT * FROM orders" + where + " ORDER BY id DESC LIMIT ? OFFSET ?",
+                [*params, page_size, (page - 1) * page_size],
+            ).fetchall()
+        orders = [self._serialize_admin_order(row) for row in rows]
+        self.send_json({"orders": orders, "total": total, "page": page, "pageSize": page_size,
+                        "pages": (total + page_size - 1) // page_size})
+
+    def _serialize_admin_order(self, row: sqlite3.Row) -> dict:
+        try:
+            items = json.loads(row["items_json"] or "[]")
+        except (TypeError, json.JSONDecodeError):
+            items = []
+        return {
+            "id": row["id"], "name": row["customer_name"], "phone": row["phone"],
+            "governorate": row["governorate"], "address": row["address"], "notes": row["notes"],
+            "giftMessage": row["gift_message"] if "gift_message" in row.keys() else "",
+            "items": items, "subtotal": row["subtotal"], "discountCode": row["discount_code"],
+            "discountAmount": row["discount_amount"], "shippingFee": row["shipping_fee"],
+            "total": row["total"], "status": row["status"], "createdAt": row["created_at"],
+        }
+
+    def handle_admin_orders_export(self, qs: dict) -> None:
+        try:
+            where, params = self._admin_order_where(qs)
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        with get_conn() as conn:
+            rows = conn.execute("SELECT * FROM orders" + where + " ORDER BY id DESC", params).fetchall()
+        labels = {"new": "جديد", "confirmed": "مؤكد", "shipped": "تم الشحن", "delivered": "تم التوصيل", "cancelled": "ملغي"}
+        output = [["رقم الطلب", "العميل", "الموبايل", "المحافظة", "العنوان", "المنتجات", "ملاحظات", "رسالة الهدية", "الإجمالي الفرعي", "الخصم", "الشحن", "الإجمالي", "الحالة", "التاريخ"]]
+        for row in rows:
+            order = self._serialize_admin_order(row)
+            items = " | ".join(f'{item.get("name","")} ({item.get("size","")} مل × {item.get("qty","")})' for item in order["items"] if isinstance(item, dict))
+            output.append([order["id"], order["name"], order["phone"], order["governorate"], order["address"], items,
+                           order["notes"], order["giftMessage"], order["subtotal"], order["discountAmount"],
+                           order["shippingFee"], order["total"], labels.get(order["status"], order["status"]), order["createdAt"]])
+        self.send_csv(output, "saja-orders.csv")
+
+    def handle_admin_order_detail(self, raw_id: str) -> None:
+        try:
+            order_id = int(raw_id)
+        except ValueError:
+            return self.send_json({"error": "رقم الطلب غير صالح."}, 400)
+        with get_conn() as conn:
+            row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+            if not row:
+                return self.send_json({"error": "الطلب غير موجود."}, 404)
+            history = conn.execute("SELECT old_status, new_status, note, created_at FROM order_status_history WHERE order_id = ? ORDER BY id DESC", (order_id,)).fetchall()
+            notes = conn.execute("SELECT id, note, created_at FROM order_internal_notes WHERE order_id = ? ORDER BY id DESC", (order_id,)).fetchall()
+        order = self._serialize_admin_order(row)
+        order["statusHistory"] = [{"oldStatus": r["old_status"], "newStatus": r["new_status"], "note": r["note"], "createdAt": r["created_at"]} for r in history]
+        order["internalNotes"] = [{"id": r["id"], "note": r["note"], "createdAt": r["created_at"]} for r in notes]
+        self.send_json({"order": order})
+
+    def handle_add_order_note(self, raw_id: str) -> None:
+        try:
+            order_id = int(raw_id)
+            data = self.read_json(max_bytes=12000)
+        except (ValueError, TypeError) as exc:
+            return self.send_json({"error": str(exc) or "بيانات غير صالحة."}, 400)
+        note = str(data.get("note", "")).strip()
+        if len(note) < 2 or len(note) > 2000:
+            return self.send_json({"error": "اكتب ملاحظة من حرفين إلى 2000 حرف."}, 400)
+        with get_conn() as conn:
+            if not conn.execute("SELECT 1 FROM orders WHERE id = ?", (order_id,)).fetchone():
+                return self.send_json({"error": "الطلب غير موجود."}, 404)
+            cur = conn.execute("INSERT INTO order_internal_notes (order_id, note, created_at) VALUES (?, ?, ?)", (order_id, note, utc_now()))
+            note_id = cur.lastrowid
+        self.send_json({"ok": True, "id": note_id, "createdAt": utc_now()}, 201)
+
+    def handle_admin_order_alerts(self, qs: dict) -> None:
+        try:
+            after_id = max(0, int((qs.get("after_id") or ["0"])[0]))
+        except ValueError:
+            return self.send_json({"error": "معرّف الطلب غير صالح."}, 400)
+        with get_conn() as conn:
+            row = conn.execute("SELECT COUNT(*) AS count, COALESCE(MAX(id), ?) AS latest FROM orders WHERE id > ?", (after_id, after_id)).fetchone()
+            recent = conn.execute("SELECT id, customer_name, total, created_at FROM orders WHERE id > ? ORDER BY id DESC LIMIT 5", (after_id,)).fetchall()
+        self.send_json({"count": int(row["count"]), "latestId": int(row["latest"]),
+                        "orders": [{"id": r["id"], "name": r["customer_name"], "total": r["total"], "createdAt": r["created_at"]} for r in recent]})
+
+    def handle_admin_customers(self, qs: dict) -> None:
+        try:
+            page = max(1, int((qs.get("page") or ["1"])[0]))
+            page_size = min(100, max(1, int((qs.get("limit") or ["25"])[0])))
+        except ValueError:
+            return self.send_json({"error": "رقم الصفحة غير صالح."}, 400)
+        search = str((qs.get("q") or [""])[0]).strip()[:100]
+        where = ""
+        params: list = []
+        if search:
+            where = " WHERE customer_name LIKE ? OR phone LIKE ?"
+            params = [f"%{search}%", f"%{search}%"]
+        with get_conn() as conn:
+            total = int(conn.execute("SELECT COUNT(*) FROM (SELECT phone FROM orders" + where + " GROUP BY phone)", params).fetchone()[0])
+            rows = conn.execute(
+                "SELECT phone, MAX(customer_name) AS name, COUNT(*) AS orders_count, "
+                "SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END) AS spent, MAX(created_at) AS last_order "
+                "FROM orders" + where + " GROUP BY phone ORDER BY last_order DESC LIMIT ? OFFSET ?",
+                [*params, page_size, (page - 1) * page_size],
+            ).fetchall()
+        self.send_json({"customers": [{"phone": r["phone"], "name": r["name"], "ordersCount": int(r["orders_count"]),
+                                        "totalSpent": int(r["spent"] or 0), "lastOrder": r["last_order"]} for r in rows],
+                        "total": total, "page": page, "pageSize": page_size, "pages": (total + page_size - 1) // page_size})
+
+    def handle_admin_customer_detail(self, raw_phone: str) -> None:
+        phone = normalize_phone(raw_phone)
+        if not phone or len(phone) > 20:
+            return self.send_json({"error": "رقم الموبايل غير صالح."}, 400)
+        with get_conn() as conn:
+            rows = conn.execute("SELECT * FROM orders WHERE phone = ? ORDER BY id DESC", (phone,)).fetchall()
+        if not rows:
+            return self.send_json({"error": "لا يوجد سجل لهذا العميل."}, 404)
+        orders = [self._serialize_admin_order(row) for row in rows]
+        self.send_json({"customer": {"name": orders[0]["name"], "phone": phone,
+                                     "ordersCount": len(orders),
+                                     "totalSpent": sum(int(o["total"] or 0) for o in orders if o["status"] != "cancelled"),
+                                     "orders": orders}})
+
+    def handle_admin_reports(self, qs: dict) -> None:
+        today = datetime.now(CAIRO_TZ).date()
+        date_from = str((qs.get("from") or [(today - timedelta(days=29)).isoformat()])[0]).strip()
+        date_to = str((qs.get("to") or [today.isoformat()])[0]).strip()
+        try:
+            start_utc, end_utc = cairo_date_bounds(date_from, date_to)
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        with get_conn() as conn:
+            rows = conn.execute("SELECT total, status, created_at, items_json, governorate FROM orders WHERE created_at >= ? AND created_at < ? ORDER BY created_at ASC", (start_utc, end_utc)).fetchall()
+        order_count = len(rows)
+        cancelled = sum(1 for r in rows if r["status"] == "cancelled")
+        completed_rows = [r for r in rows if r["status"] != "cancelled"]
+        revenue = sum(int(r["total"] or 0) for r in completed_rows)
+        daily: dict[str, dict] = {}
+        products: dict[str, dict] = {}
+        governorates: dict[str, dict] = {}
+        for row in rows:
+            day = datetime.fromisoformat(row["created_at"]).astimezone(CAIRO_TZ).date().isoformat()
+            daily.setdefault(day, {"date": day, "orders": 0, "revenue": 0})
+            daily[day]["orders"] += 1
+            if row["status"] != "cancelled":
+                daily[day]["revenue"] += int(row["total"] or 0)
+                governorate = str(row["governorate"] or "غير محدد")
+                gov = governorates.setdefault(governorate, {"governorate": governorate, "orders": 0, "revenue": 0})
+                gov["orders"] += 1
+                gov["revenue"] += int(row["total"] or 0)
+                try:
+                    items = json.loads(row["items_json"] or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    items = []
+                for item in items if isinstance(items, list) else []:
+                    if not isinstance(item, dict):
+                        continue
+                    pid = str(item.get("id") or "")
+                    if not pid:
+                        continue
+                    entry = products.setdefault(pid, {"id": pid, "name": str(item.get("name") or pid), "quantity": 0, "revenue": 0})
+                    try:
+                        qty = max(0, int(item.get("qty") or 0))
+                        line = max(0, int(item.get("lineTotal") or (int(item.get("unitPrice") or 0) * qty)))
+                    except (ValueError, TypeError):
+                        continue
+                    entry["quantity"] += qty
+                    entry["revenue"] += line
+        day_cursor = date_from
+        try:
+            current_day = datetime.fromisoformat(date_from).date()
+            final_day = datetime.fromisoformat(date_to).date()
+        except ValueError:
+            return self.send_json({"error": "صيغة التاريخ غير صالحة."}, 400)
+        while current_day <= final_day:
+            daily.setdefault(current_day.isoformat(), {"date": current_day.isoformat(), "orders": 0, "revenue": 0})
+            current_day += timedelta(days=1)
+        self.send_json({"from": date_from, "to": date_to, "orders": order_count, "cancelled": cancelled,
+                        "cancellationRate": round(cancelled * 100 / order_count, 1) if order_count else 0,
+                        "revenue": revenue, "averageOrderValue": round(revenue / len(completed_rows)) if completed_rows else 0,
+                        "daily": sorted(daily.values(), key=lambda x: x["date"]),
+                        "topProducts": sorted(products.values(), key=lambda x: (x["quantity"], x["revenue"]), reverse=True)[:10],
+                        "governorates": sorted(governorates.values(), key=lambda x: x["revenue"], reverse=True)})
 
     def handle_update_order(self, raw_id: str) -> None:
         try:
