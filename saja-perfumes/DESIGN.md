@@ -1,14 +1,31 @@
 ---
-version: alpha
+version: 1.0
 name: Saja Perfumes
-description: متجر عطور عربي (RTL) بطابع تحريري هادئ
+description: نظام تصميم موحّد لمتجر سَجَى العربي — Modern Luxury Editorial
+source:
+  repository: https://github.com/saveoo/perfum/tree/main/saja-perfumes
+  live_site: https://perfum.go.altare.global/
+  inspected_at: 2026-12-26
+  pages:
+    - /
+    - /shop.html
+    - /product.html?id=white-petal
+    - /checkout.html
+    - /account.html
+    - /track.html
+    - /contact.html
+    - /about.html
+    - /privacy.html
+    - /shipping.html
+    - /terms.html
+    - /admin.html
 colors:
-  primary: "#1c1a17"
-  secondary: "#5f5a52"
-  tertiary: "#8a6a3b"
-  tertiary-hover: "#73572f"
+  ink: "#1c1a17"
+  ink-muted: "#5f5a52"
+  accent: "#8a6a3b"
+  accent-hover: "#73572f"
   accent-soft: "#ebe4d8"
-  neutral: "#f6f5f1"
+  background: "#f6f5f1"
   surface: "#ffffff"
   surface-subtle: "#efece6"
   line: "#e2ddd3"
@@ -22,136 +39,218 @@ colors:
   success: "#2f6b47"
   danger: "#9b3b2e"
 typography:
+  display:
+    fontFamily: "Thmanyah Serif Display"
+    fallback: "Georgia, serif"
+  editorial:
+    fontFamily: "Thmanyah Serif Text"
+    fallback: "Georgia, serif"
+  ui:
+    fontFamily: "Thmanyah Sans"
+    fallback: "system-ui, -apple-system, sans-serif"
   hero:
-    fontFamily: Thmanyah Serif Display
-    fontSize: 4.1rem
+    fontFamily: "Thmanyah Serif Display"
+    fontSize: "clamp(2.4rem, 5vw, 4.1rem)"
     fontWeight: 700
     lineHeight: 1.2
   h2:
-    fontFamily: Thmanyah Serif Display
-    fontSize: 2.5rem
+    fontFamily: "Thmanyah Serif Display"
+    fontSize: "clamp(1.8rem, 3vw, 2.5rem)"
     fontWeight: 700
     lineHeight: 1.25
   product-name:
-    fontFamily: Thmanyah Serif Display
-    fontSize: 1.5rem
+    fontFamily: "Thmanyah Serif Display"
+    fontSize: "1.5rem"
     fontWeight: 700
     lineHeight: 1.3
   lead:
-    fontFamily: Thmanyah Serif Text
-    fontSize: 1.12rem
+    fontFamily: "Thmanyah Serif Text"
+    fontSize: "1.12rem"
     lineHeight: 1.85
   body:
-    fontFamily: Thmanyah Sans
-    fontSize: 1rem
+    fontFamily: "Thmanyah Sans"
+    fontSize: "1rem"
     lineHeight: 1.65
   button:
-    fontFamily: Thmanyah Sans
-    fontSize: 0.95rem
+    fontFamily: "Thmanyah Sans"
+    fontSize: ".95rem"
     fontWeight: 500
 rounded:
-  sm: 4px
-  md: 10px
-  lg: 14px
-  full: 999px
+  sm: "4px"
+  md: "10px"
+  lg: "14px"
+  full: "999px"
 spacing:
-  xs: 8px
-  sm: 12px
-  md: 20px
-  grid: 28px
-  xl: 56px
-  section: 80px
-  container: 1220px
+  xs: "8px"
+  sm: "12px"
+  md: "20px"
+  grid: "28px"
+  xl: "56px"
+  section: "80px"
+  container: "1220px"
+breakpoints:
+  mobile: "640px"
+  navigation: "780px"
+  tablet: "960px"
 motion:
   base:
-    duration: 500ms
-    timingFunction: cubic-bezier(0.22, 1, 0.36, 1)
-  reveal:
-    duration: 700ms
-    timingFunction: cubic-bezier(0.22, 1, 0.36, 1)
-    translateY: 32px
+    duration: "150-500ms"
+    timingFunction: "cubic-bezier(0.22, 1, 0.36, 1)"
+  hero-current:
+    duration: "350ms"
+    type: "opacity/transform entrance"
+  reveal-current:
+    duration: "700ms"
+    translateY: "32px"
   press:
-    duration: 150ms
-    timingFunction: ease-out
+    duration: "150ms"
+    type: "scale"
   drawer:
-    duration: 350ms
-    timingFunction: cubic-bezier(0.2, 0, 0, 1)
+    duration: "350ms"
+    timingFunction: "cubic-bezier(0.2, 0, 0, 1)"
 components:
   button-primary:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.ink}"
     textColor: "{colors.surface}"
-    typography: "{typography.button}"
     rounded: "{rounded.sm}"
-    height: 46px
+    minHeight: "46px"
   button-primary-hover:
-    backgroundColor: "{colors.tertiary}"
+    backgroundColor: "{colors.accent}"
     textColor: "{colors.surface}"
+  button-secondary:
+    backgroundColor: "{colors.surface-subtle}"
+    textColor: "{colors.ink}"
+    borderColor: "{colors.line}"
   size-pill-selected:
     backgroundColor: "{colors.accent-soft}"
-    textColor: "{colors.primary}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
   product-card:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.primary}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.md}"
   product-family:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.tertiary}"
+    textColor: "{colors.accent}"
   page-head:
     backgroundColor: "{colors.surface-subtle}"
-    textColor: "{colors.secondary}"
+    textColor: "{colors.ink-muted}"
   dark-card:
     backgroundColor: "{colors.dark-surface}"
     textColor: "{colors.dark-muted}"
     rounded: "{rounded.md}"
   toast:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.ink}"
     textColor: "{colors.surface}"
     rounded: "{rounded.full}"
 ---
 
-## Overview
+# نظام تصميم سَجَى
 
-دار عطور نيش معاصرة في القاهرة. الإحساس تحريري فاخر وهادئ: خلفية فاتحة، بنّي إسبريسو، ولمسة نحاس عتيق. الواجهة عربية من اليمين لليسار.
+## 1. اتجاه العلامة
 
-## Colors
+**Modern Luxury Editorial + Cinematic Fragrance Experience**
 
-- **primary** للنصوص والأزرار الأساسية.
-- **tertiary** (النحاسي) للتمييز والتحويم فقط، باعتدال.
-- **neutral** خلفية الصفحة، و**surface** للبطاقات.
-- ألوان **dark-** للشريط الداكن، ومعاها **dark-accent** بدل النحاسي العادي.
+دار عطور نيش عربية معاصرة. ينبغي أن يبدو المتجر هادئًا، تحريريًا، دافئًا، ومترفًا دون زخرفة زائدة. احتفظ باللغة العربية وRTL وبالهوية الحالية؛ لا تستبدلها بقالب متجر عام.
 
-## Typography
+## 2. مصادر الاستخراج وحدوده
 
-Serif Display للعناوين، وSerif Text للفقرات التعريفية، وSans للواجهة. الأسعار بأرقام `tabular-nums`.
+- المرجع الحي: https://perfum.go.altare.global/
+- ملفات التنفيذ المرجعية: `styles.css`، `index.html`، `shop.html`، `product.html`، والصفحات المستقلة.
+- الخطوط محمّلة من: https://cdn.jsdelivr.net/npm/@dawod/thmanyah-font-web/index.css
+- استُخدمت بنية HTML وCSS الفعلية، وبيانات Firecrawl للهوية، واختبارات تفاعلية محدودة للمتجر والحساب.
+- أُنشئت لقطات Desktop وMobile للمتجر وصفحة المنتج والحساب؛ روابط اللقطات أعادها Firecrawl، لكن لم يتسنَّ فحص بكسلاتها مباشرة. لذلك القيم الرقمية أدناه مستخرجة من CSS/HTML وليست تقديرات بصرية.
+- لا يثبت فحص صفحة واحدة سلوك جميع الأجهزة أو حالات تسجيل الدخول. لوحة الإدارة فُحصت من المصدر والواجهة العامة دون تسجيل دخول أو تغيير بيانات.
 
-## Layout
+## 3. الألوان وأدوارها
 
-حاوية أقصاها 1220px. شبكة المنتجات 3 أعمدة، ثم 2 تحت 960px، ثم 1 تحت 640px. استخدم الخصائص المنطقية (`inline-start`) بدل يمين ويسار.
+| الدور | القيمة | الاستخدام |
+|---|---|---|
+| Ink | `#1C1A17` | النصوص الرئيسية والأزرار |
+| Ink muted | `#5F5A52` | النصوص الثانوية |
+| Accent | `#8A6A3B` | التمييز الذهبي الدافئ والروابط النشطة |
+| Accent hover | `#73572F` | حالة التحويم |
+| Accent soft | `#EBE4D8` | الخلفيات الهادئة واختيار الحجم |
+| Background | `#F6F5F1` | خلفية المتجر |
+| Surface | `#FFFFFF` | البطاقات والحقول |
+| Surface subtle | `#EFECE6` | رؤوس الصفحات والأسطح الثانوية |
+| Line | `#E2DDD3` | الحدود والفواصل |
+| Dark band | `#1B1916` | الأقسام التحريرية الداكنة |
+| Dark accent | `#CBB082` | التمييز فوق الأسطح الداكنة |
+| Danger | `#9B3B2E` | الأخطاء ونفاد المخزون وحالة المفضلة النشطة عند الحاجة |
+| Success | `#2F6B47` | حالات النجاح |
 
-## Elevation & Depth
+الأحمر ليس لون الهوية الأساسي؛ استخدامه الحالي في المتغيرات مرتبط بحالات الخطر وبعض حالات المفضلة. لا ترفعه إلى لون CTA أو لون رابط عام. الذهبي هو لون التمييز الأساسي.
 
-- البطاقة: `0 1px 2px rgba(28,26,23,.04), 0 8px 24px rgba(28,26,23,.05)`
-- الطبقات العائمة: `0 24px 60px rgba(28,26,23,.18)`
+## 4. الخطوط
 
-## Shapes
+- **Thmanyah Serif Display:** العناوين الرئيسية، عناوين الأقسام، أسماء العطور.
+- **Thmanyah Serif Text:** الفقرات التحريرية والسردية.
+- **Thmanyah Sans:** التنقل، النصوص، الحقول، الأزرار والبيانات.
+- استخدم أرقامًا ثابتة العرض للأسعار والأعداد، وحافظ على ارتفاع سطر مريح للعربية.
+- تجنب تحميل عائلات خطوط إضافية ما لم تكن هناك حاجة مثبتة.
 
-زوايا صغيرة للأزرار والحقول، ومتوسطة للبطاقات والصور، ودائرية كاملة للشارات والفلاتر.
+## 5. التخطيط والاستجابة
 
-## Motion
+- الحاوية الرئيسية: أقصى عرض 1220px، مع هوامش داخلية مرنة.
+- شبكة المنتجات الحالية: 3 أعمدة على الشاشات الواسعة، عمودان حتى 960px، وعمود واحد حتى 640px.
+- نقاط الاستجابة المعرفة: 960px، 780px، 640px.
+- استخدم الخصائص المنطقية مثل `margin-inline` و`inset-inline` و`padding-block`، ولا تفترض اتجاه LTR.
+- يجب ألا يتجاوز أي عنصر عرض الشاشة. يجب أن تتحول قائمة التنقل إلى قائمة هاتف فعلية في كل الصفحات، بما فيها الحساب والتتبع وإتمام الطلب، لا الصفحات التي تحمّل ملف المتجر فقط.
+- جداول لوحة الإدارة يمكن أن تحتفظ بتمرير أفقي داخل حاوية الجدول، لا على مستوى الصفحة كلها.
 
-الحركة الأساسية منحنى `cubic-bezier(0.22,1,0.36,1)` بمدة 500ms للتغيير في المواضع. الضغط يصغّر العنصر إلى 0.96، والأقسام تظهر بالتدرج عند الوصول إليها (ترتفع 32px وتظهر خلال 700ms) مرة واحدة فقط. الحركة تقتصر على `transform` و`opacity`. تحت `prefers-reduced-motion` تظهر العناصر من غير حركة.
+## 6. المكونات
 
-## Voice & Content Strategy
+- **Header:** شعار سَجَى، روابط تنقل، حساب/دخول، سلة؛ شريط ثابت بخلفية عاجية شفافة وتمويه محدود.
+- **Primary CTA:** خلفية داكنة ونص فاتح؛ الذهبي لحالة hover فقط.
+- **Product card:** صورة المنتج، شارة اختيارية، العائلة، السعر، الاسم، النوتات، اختيار الحجم، إضافة للسلة، ومفضلة.
+- **Product detail:** صورة/معرض، معلومات العطر، الهرم العطري، الحجم والكمية، CTA، التقييمات والمنتجات ذات الصلة.
+- **Cart drawer:** ملخص المنتجات والكميات والمجموع والتقدم نحو الشحن المجاني.
+- **Forms:** تسميات صريحة، رسائل خطأ ونجاح، وحالات تحميل وتعطيل.
+- **Admin:** مؤشرات مختصرة، تبويبات، جداول قابلة للتمرير، ونماذج تحرير؛ واجهته عملية أولًا مع مشاركة الرموز اللونية والخطوط.
 
-عربية فصحى هادئة ومختصرة، بلا مبالغة تسويقية. الأسعار بالجنيه المصري (ج.م).
+## 7. الصور والأصول الحالية
 
-## Components
+لا تستبدل الصور الأصلية بصور تجريبية. الأصول الموجودة:
 
-الأزرار، بطاقة المنتج، حبّات اختيار الحجم، سلة جانبية، وتنبيه عائم.
+- `images/hero-oud.jpg` — صورة الهيرو والعود الأسمَر (نحو 525KB).
+- `images/perfume-rose.jpg` — بتلة الغسق (نحو 476KB).
+- `images/perfume-citrus.jpg` — فجر كالابريا (نحو 563KB).
+- `images/perfume-wood.jpg` — أرز الظلال وتين الحجر (نحو 501KB).
 
-## Do's and Don'ts
+تُستخدم صور بعض المنتجات لأكثر من منتج؛ لا تفترض أنها صور عبوات مختلفة. احتفظ بالأصول ما دامت مطابقة للمنتج. فرصة تحسين مؤكدة للأداء: توفير WebP/AVIF أو ضغط محسوب، مع أبعاد صريحة ونسخ responsive عند الإمكان، دون تغيير مظهر العبوة أو قصّها بصورة تضر بها.
 
-- استخدم متغيرات CSS بدل كتابة الألوان مباشرة.
-- لا تضف ألوان تمييز جديدة.
-- لا تستخدم النحاسي العادي على الخلفيات الداكنة.
+## 8. الحركة الحالية والتوجيه الإبداعي
+
+الحركة الحالية تتضمن دخولًا أوليًا للعناصر، وظهور الأقسام عبر IntersectionObserver، وانتقالات قصيرة للبطاقات والأزرار والسلة، ودعم `prefers-reduced-motion`.
+
+التطوير الإبداعي المقترح:
+1. **Hero reveal:** كشف زجاجة العطر عبر mask/clip مع ضوء ناعم محدود، ثم ظهور العنوان والوصف بتوقيت متتابع.
+2. **Scent trails:** خطوط SVG رفيعة أو طبقات شفافة بطيئة جدًا، مستوحاة من انتشار الرائحة، لا دخان أو مؤثرات كرتونية.
+3. **Editorial scroll:** انتقالات هادئة بين القصة والمواد العطرية، مع إبراز طبقات الهرم العطري.
+4. **Product response:** حركة طفيفة للصورة، واستجابة اختيار الحجم، وتأكيد إضافة السلة.
+5. **Micro-interactions:** حالات hover/focus/pressed واضحة للمفضلة والأزرار والقوائم.
+
+قواعد التنفيذ:
+- حرّك `transform` و`opacity` قدر الإمكان، وتجنب تحريك خصائص التخطيط.
+- لا تستخدم parallax أو الحركة المستمرة إلا إذا أضافت معنى واضحًا.
+- احترم `prefers-reduced-motion`، ولا تجعل أي معلومة تعتمد على الحركة وحدها.
+- لا تضف مكتبة حركة ثقيلة قبل إثبات الحاجة.
+- اختبر الهاتف والأجهزة الضعيفة، وتأكد من أن المحتوى يظهر حتى عند فشل JavaScript.
+
+## 9. إمكانية الوصول
+
+- RTL دلالي مع `lang="ar"` و`dir="rtl"`.
+- حالات `:focus-visible` واضحة، وتسميات حقول مرتبطة بها.
+- أزرار الأيقونات لها `aria-label` وحالة `aria-pressed` أو `aria-expanded` عند انطباقها.
+- رسائل حالة النماذج تستخدم `role="status"` أو `aria-live` عند الحاجة.
+- تباين كافٍ للنصوص الثانوية والذهبي على الخلفيات الفاتحة.
+- لا تعتمد على hover وحده، وراعِ أحجام اللمس على الهاتف.
+
+## 10. قيود التنفيذ
+
+- لا تغيّر بيانات المنتجات أو الأسعار أو المخزون أو العملاء والطلبات.
+- لا تغيّر API أو قاعدة البيانات لمجرد إعادة التصميم.
+- لا تحذف `app.js` أو تدمج الملفات المتشابهة قبل إثبات أنها غير مستخدمة وأنه لا توجد مراجع نشر لها.
+- لا تعرض بيانات ديناميكية عبر HTML غير مهروب.
+- حافظ على عناوين الصفحات وcanonical وJSON-LD والروابط الحالية.
+- أي اختلاف جديد في اللون أو الخط أو الحركة يجب توثيقه هنا بدل إضافته عشوائيًا.
