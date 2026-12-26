@@ -1109,18 +1109,18 @@
 
       async function renderNewsletter() {
         const { subscribers } = await api("/api/admin/newsletter");
-        tabContent.innerHTML = `
-          ${subscribers.length ? `<div style="display:flex; justify-content:flex-end; margin-bottom:12px;"><button type="button" class="btn btn-ghost" id="export-nl-csv" style="min-height:38px; padding-inline:14px; font-size:0.86rem;">تصدير CSV (Excel)</button></div>` : ""}
-          <div class="table-wrap"><table>
-            <thead><tr><th>#</th><th>البريد الإلكتروني</th><th>تاريخ الاشتراك</th></tr></thead>
-            <tbody>${subscribers.length ? subscribers.map((s) => `
-              <tr><td>${s.id}</td><td style="direction:ltr; text-align:right;">${esc(s.email)}</td><td>${fmtDate(s.createdAt)}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center; color:var(--ink-muted);">لا يوجد مشتركون بعد.</td></tr>`}
-            </tbody>
-          </table></div>`;
+        tabContent.innerHTML = (subscribers.length ? '<div style="display:flex;justify-content:flex-end;margin-bottom:12px;"><button type="button" class="btn btn-ghost" id="export-nl-csv">تصدير CSV (Excel)</button></div>' : "") +
+          '<div class="table-wrap"><table><thead><tr><th>#</th><th>البريد الإلكتروني</th><th>تاريخ الاشتراك</th><th>إجراء</th></tr></thead><tbody>' +
+          (subscribers.length ? subscribers.map((subscriber) => '<tr><td>' + subscriber.id + '</td><td dir="ltr">' + esc(subscriber.email) + '</td><td>' + fmtDate(subscriber.createdAt) + '</td><td><button type="button" class="btn btn-ghost" data-del-subscriber="' + subscriber.id + '">إزالة</button></td></tr>').join("") :
+            '<tr><td colspan="4" class="dashboard-empty">لا يوجد مشتركون بعد.</td></tr>') + '</tbody></table></div>';
         const exp = document.getElementById("export-nl-csv");
-        if (exp) exp.addEventListener("click", () => {
-          downloadCsv("saja-newsletter.csv", ["#", "البريد الإلكتروني", "التاريخ"], subscribers.map((s) => [s.id, s.email, s.createdAt]));
-        });
+        if (exp) exp.addEventListener("click", () => downloadCsv("saja-newsletter.csv", ["#", "البريد الإلكتروني", "التاريخ"], subscribers.map((s) => [s.id, s.email, s.createdAt])));
+        tabContent.querySelectorAll("[data-del-subscriber]").forEach((button) => button.addEventListener("click", async () => {
+          if (!confirm("إزالة هذا البريد من قائمة النشرة البريدية؟")) return;
+          button.disabled = true;
+          try { await api("/api/admin/newsletter/" + button.dataset.delSubscriber, { method: "DELETE" }); await renderNewsletter(); }
+          catch (err) { button.disabled = false; alert(err.message || "تعذّرت إزالة المشترك."); }
+        }));
       }
 
       document.getElementById("login-form").addEventListener("submit", async (e) => {
