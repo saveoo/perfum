@@ -918,58 +918,60 @@
 
       async function renderCoupons() {
         const { coupons } = await api("/api/admin/coupons");
-        tabContent.innerHTML = `
-          <form class="panel-form" id="add-coupon-form" style="grid-template-columns:1fr 1fr auto;">
-            <label class="field"><span>كود الخصم (إنجليزي)</span><input name="code" required placeholder="EID15" style="text-transform:uppercase;" /></label>
-            <label class="field"><span>نسبة الخصم %</span><input name="percent" type="number" min="1" max="90" required value="15" /></label>
-            <button type="submit" class="btn btn-primary" style="min-height:40px;">+ حفظ الكود</button>
-          </form>
-          <div class="table-wrap"><table>
-            <thead><tr><th>الكود</th><th>الخصم</th><th>تاريخ الإنشاء</th><th>إجراء</th></tr></thead>
-            <tbody>${coupons.length ? coupons.map((c) => `
-              <tr>
-                <td><strong style="direction:ltr; display:inline-block;">${esc(c.code)}</strong></td>
-                <td>${c.percent}%</td>
-                <td style="font-size:0.82rem; color:var(--ink-muted);">${fmtDate(c.createdAt)}</td>
-                <td><button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-coupon="${esc(c.code)}">حذف</button></td>
-              </tr>`).join("") : `<tr><td colspan="4" style="text-align:center; color:var(--ink-muted);">لا توجد أكواد خصم.</td></tr>`}
-            </tbody>
-          </table></div>`;
-        document.getElementById("add-coupon-form").addEventListener("submit", async (e) => {
-          e.preventDefault();
-          const f = e.target;
-          const btn = f.querySelector('button[type="submit"]'); const oldLabel = btn.textContent; btn.disabled = true; btn.textContent = "جارٍ الحفظ…";
-          let feedback = f.querySelector("[data-form-feedback]");
-          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.formFeedback = "1"; feedback.className = "form-feedback"; f.append(feedback); }
-          try { await api("/api/admin/coupons", { method: "POST", body: JSON.stringify({ code: f.code.value, percent: Number(f.percent.value) }) }); feedback.textContent = "تم حفظ الكود بنجاح ✓"; feedback.className = "form-feedback is-success"; await renderCoupons(); }
-          catch (err) { feedback.textContent = err.message || "تعذّر حفظ الكود."; feedback.className = "form-feedback is-error"; }
-          finally { btn.disabled = false; btn.textContent = oldLabel; }
+        tabContent.innerHTML = '<form class="panel-form coupon-form" id="add-coupon-form">' +
+          '<label class="field"><span>كود الخصم</span><input name="code" required maxlength="20" placeholder="EID15" style="text-transform:uppercase;direction:ltr"></label>' +
+          '<label class="field"><span>نسبة الخصم %</span><input name="percent" type="number" min="1" max="90" required value="15"></label>' +
+          '<label class="field"><span>تاريخ الانتهاء (اختياري)</span><input name="expiresAt" type="date"></label>' +
+          '<label class="field"><span>حد الاستخدام (0 = بلا حد)</span><input name="usageLimit" type="number" min="0" value="0"></label>' +
+          '<button type="submit" class="btn btn-primary">حفظ الكود</button></form>' +
+          '<div class="table-wrap"><table><thead><tr><th>الكود</th><th>الخصم</th><th>الاستخدام</th><th>الانتهاء</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>' +
+          (coupons.length ? coupons.map((coupon) => '<tr><td><strong dir="ltr">' + esc(coupon.code) + '</strong></td><td>' + coupon.percent + '%</td><td>' + coupon.usedCount + ' / ' + (coupon.usageLimit || "∞") + '</td><td>' + (coupon.expiresAt ? fmtDate(coupon.expiresAt, false) : "بلا انتهاء") + '</td><td><span class="status-badge ' + (coupon.active ? "status-delivered" : "status-cancelled") + '">' + (coupon.active ? "مفعّل" : "متوقف") + '</span></td><td><div class="table-actions"><button type="button" class="btn btn-ghost" data-toggle-coupon="' + esc(coupon.code) + '" data-active="' + (coupon.active ? "1" : "0") + '">' + (coupon.active ? "إيقاف" : "تفعيل") + '</button><button type="button" class="btn btn-ghost" data-del-coupon="' + esc(coupon.code) + '">حذف</button></div></td></tr>').join("") : '<tr><td colspan="6" class="dashboard-empty">لا توجد أكواد خصم.</td></tr>') +
+          '</tbody></table></div>';
+        document.getElementById("add-coupon-form").addEventListener("submit", async (event) => {
+          event.preventDefault(); const form = event.currentTarget; const button = form.querySelector("button"); button.disabled = true;
+          let feedback = form.querySelector("[data-form-feedback]");
+          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.formFeedback = "1"; form.append(feedback); }
+          try {
+            await api("/api/admin/coupons", { method: "POST", body: JSON.stringify({ code: form.code.value, percent: Number(form.percent.value), expiresAt: form.expiresAt.value, usageLimit: Number(form.usageLimit.value) }) });
+            await renderCoupons();
+          } catch (err) { feedback.textContent = err.message || "تعذّر حفظ الكود."; feedback.className = "form-feedback is-error"; }
+          finally { button.disabled = false; }
         });
-        tabContent.querySelectorAll("[data-del-coupon]").forEach((btn) => {
-          btn.addEventListener("click", async () => {
-            if (!confirm(`هل تريد حذف كود الخصم ${btn.dataset.delCoupon} نهائياً؟`)) return;
-            btn.disabled = true;
-            try { await api(`/api/admin/coupons/${btn.dataset.delCoupon}`, { method: "DELETE" }); await renderCoupons(); }
-            catch (err) { btn.disabled = false; alert(err.message || "تعذّر حذف الكود."); }
-          });
-        });
+        tabContent.querySelectorAll("[data-toggle-coupon]").forEach((button) => button.addEventListener("click", async () => {
+          button.disabled = true;
+          try { await api("/api/admin/coupons/" + encodeURIComponent(button.dataset.toggleCoupon), { method: "PATCH", body: JSON.stringify({ active: button.dataset.active !== "1" }) }); await renderCoupons(); }
+          catch (err) { button.disabled = false; alert(err.message || "تعذّر تحديث الكود."); }
+        }));
+        tabContent.querySelectorAll("[data-del-coupon]").forEach((button) => button.addEventListener("click", async () => {
+          if (!confirm("هل تريد حذف كود الخصم " + button.dataset.delCoupon + " نهائياً؟")) return;
+          button.disabled = true;
+          try { await api("/api/admin/coupons/" + encodeURIComponent(button.dataset.delCoupon), { method: "DELETE" }); await renderCoupons(); }
+          catch (err) { button.disabled = false; alert(err.message || "تعذّر حذف الكود."); }
+        }));
       }
 
       async function renderMessages() {
         const { messages } = await api("/api/admin/messages");
-        tabContent.innerHTML = `
-          <div class="table-wrap"><table>
-            <thead><tr><th>#</th><th>الاسم</th><th>تواصل</th><th>الرسالة</th><th>التاريخ</th></tr></thead>
-            <tbody>${messages.length ? messages.map((m) => `
-              <tr>
-                <td>${m.id}</td>
-                <td><strong>${esc(m.name)}</strong></td>
-                <td style="direction:ltr; text-align:right; font-size:0.84rem;">${esc(m.phone || "")}<br/>${esc(m.email || "")}</td>
-                <td>${esc(m.message)}</td>
-                <td style="font-size:0.82rem; color:var(--ink-muted);">${fmtDate(m.createdAt)}</td>
-              </tr>`).join("") : `<tr><td colspan="5" style="text-align:center; color:var(--ink-muted);">لا توجد رسائل بعد.</td></tr>`}
-            </tbody>
-          </table></div>`;
+        tabContent.innerHTML = '<div class="message-list">' + (messages.length ? messages.map((message) => {
+          const wa = "20" + String(message.phone || "").replace(/^0/, "");
+          return '<article class="dashboard-panel message-card"><div class="order-card-head"><strong>' + esc(message.name) + '</strong><span class="status-badge ' + (message.status === "replied" ? "status-delivered" : message.status === "read" ? "status-confirmed" : "status-new") + '">' + (message.status === "replied" ? "تم الرد" : message.status === "read" ? "مقروءة" : "جديدة") + '</span></div>' +
+            '<p>' + esc(message.message) + '</p><div class="message-meta"><span dir="ltr">' + esc(message.phone || "—") + '</span><span dir="ltr">' + esc(message.email || "—") + '</span><small>' + fmtDate(message.createdAt) + '</small></div>' +
+            '<div class="table-actions">' + (message.phone ? '<a class="btn btn-ghost" href="tel:' + encodeURIComponent(message.phone) + '">اتصال</a><a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/' + encodeURIComponent(wa) + '">واتساب</a>' : '') +
+            (message.email ? '<a class="btn btn-ghost" href="mailto:' + encodeURIComponent(message.email) + '?subject=' + encodeURIComponent("رد دار سَجَى") + '">بريد إلكتروني</a>' : '') +
+            '<button type="button" class="btn btn-ghost" data-message-status="' + message.id + '" data-next-status="' + (message.status === "replied" ? "read" : "replied") + '">' + (message.status === "replied" ? "إعادة إلى مقروءة" : "تحديد تم الرد") + '</button><button type="button" class="btn btn-ghost" data-message-read="' + message.id + '">تحديد كمقروءة</button><button type="button" class="btn btn-ghost" data-delete-message="' + message.id + '">حذف</button></div></article>';
+        }).join("") : '<div class="dashboard-empty">لا توجد رسائل بعد.</div>') + '</div>';
+        tabContent.querySelectorAll("[data-message-status],[data-message-read]").forEach((button) => button.addEventListener("click", async () => {
+          button.disabled = true;
+          const status = button.dataset.nextStatus || "read";
+          try { await api("/api/admin/messages/" + (button.dataset.messageStatus || button.dataset.messageRead), { method: "PATCH", body: JSON.stringify({ status }) }); await renderMessages(); }
+          catch (err) { button.disabled = false; alert(err.message || "تعذّر تحديث الرسالة."); }
+        }));
+        tabContent.querySelectorAll("[data-delete-message]").forEach((button) => button.addEventListener("click", async () => {
+          if (!confirm("حذف هذه الرسالة نهائياً؟")) return;
+          button.disabled = true;
+          try { await api("/api/admin/messages/" + button.dataset.deleteMessage, { method: "DELETE" }); await renderMessages(); }
+          catch (err) { button.disabled = false; alert(err.message || "تعذّر حذف الرسالة."); }
+        }));
       }
 
       async function renderReviews() {
