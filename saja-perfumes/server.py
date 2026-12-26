@@ -59,6 +59,10 @@ _FAILED_LOGINS: dict[str, list[float]] = {}
 _LOGIN_LOCK = threading.Lock()
 LOGIN_MAX_FAILS = 5
 LOGIN_WINDOW_SEC = 300
+USER_SESSION_COOKIE = "saja_customer_session"
+USER_SESSION_DAYS = 30
+PASSWORD_ITERATIONS = 240_000
+_FAILED_USER_LOGINS: dict[str, list[float]] = {}
 
 DEFAULT_SETTINGS = {
     "brand_name": "سَجَى",
@@ -143,6 +147,29 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def hash_customer_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS)
+    return "pbkdf2_sha256\$\{\}\$\{\}\$\{\}".format(
+        PASSWORD_ITERATIONS,
+        base64.urlsafe_b64encode(salt).decode("ascii"),
+        base64.urlsafe_b64encode(digest).decode("ascii"),
+    )
+
+
+def verify_customer_password(password: str, stored: str) -> bool:
+    try:
+        algorithm, iterations, salt_text, digest_text = stored.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        salt = base64.urlsafe_b64decode(salt_text.encode("ascii"))
+        expected = base64.urlsafe_b64decode(digest_text.encode("ascii"))
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, int(iterations))
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError):
+        return False
+
+
 def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -181,6 +208,21 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS customer_sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 customer_name TEXT NOT NULL,
@@ -195,7 +237,8 @@ def init_db() -> None:
                 shipping_fee INTEGER NOT NULL,
                 total INTEGER NOT NULL,
                 status TEXT NOT NULL DEFAULT 'new',
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                user_id INTEGER REFERENCES users(id)
             );
 
             CREATE TABLE IF NOT EXISTS coupons (
@@ -211,7 +254,9 @@ def init_db() -> None:
                 author TEXT NOT NULL,
                 rating INTEGER NOT NULL,
                 comment TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                user_id INTEGER REFERENCES users(id),
+                order_id INTEGER REFERENCES orders(id)
             );
 
             CREATE TABLE IF NOT EXISTS messages (
@@ -242,11 +287,18 @@ def init_db() -> None:
 
             CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
             CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock);
+            CREATE INDEX IF NOT EXISTS idx_customer_sessions_expiry ON customer_sessions(expires_at);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_user_product ON reviews(user_id, product_id) WHERE user_id IS NOT NULL;
             """
         )
         # Safe migrations for pre-existing saja.db
         _ensure_column(conn, "orders", "discount_code", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "orders", "discount_amount", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "orders", "user_id", "INTEGER REFERENCES users(id)")
+        _ensure_column(conn, "reviews", "user_id", "INTEGER REFERENCES users(id)")
+        _ensure_column(conn, "reviews", "order_id", "INTEGER REFERENCES orders(id)")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_user_product ON reviews(user_id, product_id) WHERE user_id IS NOT NULL")
+        conn.execute("DELETE FROM customer_sessions WHERE expires_at <= ?", (utc_now(),))
         _ensure_column(conn, "admin_sessions", "expires_at", "TEXT NOT NULL DEFAULT ''")
         conn.execute("DELETE FROM admin_sessions WHERE expires_at = '' OR expires_at <= ?", (utc_now(),))
         for k, v in DEFAULT_SETTINGS.items():
@@ -478,7 +530,7 @@ class SajaHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         print(f"[{self.log_date_time_string()}] {format % args}")
 
-    def send_json(self, payload: dict | list, status: int = 200) -> None:
+    def send_json(self, payload: dict | list, status: int = 200, extra_headers: dict | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -487,6 +539,8 @@ class SajaHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        for header, value in (extra_headers or {}).items():
+            self.send_header(header, value)
         self.end_headers()
         self.wfile.write(body)
 
