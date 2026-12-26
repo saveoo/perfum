@@ -1801,21 +1801,39 @@ class SajaHandler(BaseHTTPRequestHandler):
     def handle_admin_messages(self) -> None:
         with get_conn() as conn:
             rows = conn.execute("SELECT * FROM messages ORDER BY id DESC").fetchall()
-        self.send_json(
-            {
-                "messages": [
-                    {
-                        "id": r["id"],
-                        "name": r["name"],
-                        "phone": r["phone"],
-                        "email": r["email"],
-                        "message": r["message"],
-                        "createdAt": r["created_at"],
-                    }
-                    for r in rows
-                ]
-            }
-        )
+        self.send_json({"messages": [
+            {"id": r["id"], "name": r["name"], "phone": r["phone"], "email": r["email"],
+             "message": r["message"], "createdAt": r["created_at"],
+             "status": r["status"], "repliedAt": r["replied_at"]}
+            for r in rows
+        ]})
+
+    def handle_update_message(self, raw_id: str) -> None:
+        try:
+            message_id = int(raw_id)
+            data = self.read_json(max_bytes=4000)
+        except (ValueError, TypeError):
+            return self.send_json({"error": "بيانات الرسالة غير صالحة."}, 400)
+        status = str(data.get("status", "")).strip()
+        if status not in {"read", "replied"}:
+            return self.send_json({"error": "حالة الرسالة غير صالحة."}, 400)
+        with get_conn() as conn:
+            cur = conn.execute("UPDATE messages SET status = ?, replied_at = CASE WHEN ? = 'replied' THEN ? ELSE replied_at END WHERE id = ?",
+                               (status, status, utc_now(), message_id))
+            if not cur.rowcount:
+                return self.send_json({"error": "الرسالة غير موجودة."}, 404)
+        self.send_json({"ok": True, "status": status})
+
+    def handle_delete_message(self, raw_id: str) -> None:
+        try:
+            message_id = int(raw_id)
+        except ValueError:
+            return self.send_json({"error": "معرّف الرسالة غير صالح."}, 400)
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM messages WHERE id = ?", (message_id,))
+            if not cur.rowcount:
+                return self.send_json({"error": "الرسالة غير موجودة."}, 404)
+        self.send_json({"ok": True})
 
     def handle_admin_reviews(self) -> None:
         with get_conn() as conn:
@@ -1858,15 +1876,17 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def handle_admin_coupons(self) -> None:
         with get_conn() as conn:
-            rows = conn.execute("SELECT code, percent, active, created_at FROM coupons ORDER BY created_at DESC").fetchall()
-        self.send_json(
-            {
-                "coupons": [
-                    {"code": r["code"], "percent": r["percent"], "active": bool(r["active"]), "createdAt": r["created_at"]}
-                    for r in rows
-                ]
-            }
-        )
+            rows = conn.execute("""
+                SELECT c.code, c.percent, c.active, c.created_at, c.expires_at, c.usage_limit,
+                       (SELECT COUNT(*) FROM orders o WHERE o.discount_code = c.code AND o.status != 'cancelled') AS used_count
+                FROM coupons c ORDER BY c.created_at DESC
+            """).fetchall()
+        self.send_json({"coupons": [
+            {"code": r["code"], "percent": r["percent"], "active": bool(r["active"]),
+             "createdAt": r["created_at"], "expiresAt": r["expires_at"],
+             "usageLimit": int(r["usage_limit"] or 0), "usedCount": int(r["used_count"] or 0)}
+            for r in rows
+        ]})
 
     def handle_create_coupon(self) -> None:
         try:
@@ -1876,22 +1896,89 @@ class SajaHandler(BaseHTTPRequestHandler):
         code = str(data.get("code", "")).strip().upper()
         try:
             percent = int(data.get("percent", 0))
+            usage_limit = max(0, int(data.get("usageLimit", 0) or 0))
         except (TypeError, ValueError):
-            percent = 0
-        if not COUPON_RE.match(code) or percent < 1 or percent > 90:
-            return self.send_json({"error": "الكود يجب أن يكون حروف/أرقام إنجليزية (3-20) والنسبة بين 1 و90."}, 400)
+            return self.send_json({"error": "نسبة الخصم وحد الاستخدام يجب أن تكونا أرقاماً."}, 400)
+        expires_at = str(data.get("expiresAt", "")).strip()
+        if expires_at:
+            try:
+                datetime.fromisoformat(expires_at)
+            except ValueError:
+                return self.send_json({"error": "تاريخ الانتهاء غير صالح."}, 400)
+        if not COUPON_RE.match(code) or percent < 1 or percent > 90 or usage_limit > 1_000_000:
+            return self.send_json({"error": "الكود يجب أن يكون حروف/أرقام إنجليزية (3-20) والنسبة 1-90 وحد الاستخدام لا يتجاوز مليوناً."}, 400)
         with get_conn() as conn:
-            conn.execute(
-                "INSERT OR REPLACE INTO coupons (code, percent, active, created_at) VALUES (?, ?, 1, ?)",
-                (code, percent, utc_now()),
-            )
+            conn.execute("""
+                INSERT INTO coupons (code, percent, active, created_at, expires_at, usage_limit)
+                VALUES (?, ?, 1, ?, ?, ?)
+                ON CONFLICT(code) DO UPDATE SET percent=excluded.percent, active=1,
+                    expires_at=excluded.expires_at, usage_limit=excluded.usage_limit
+            """, (code, percent, utc_now(), expires_at, usage_limit))
         self.send_json({"ok": True, "code": code, "percent": percent}, 201)
+
+    def handle_update_coupon(self, raw_code: str) -> None:
+        code = raw_code.strip().upper()
+        try:
+            data = self.read_json(max_bytes=4000)
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        updates = []
+        params: list = []
+        if "active" in data:
+            updates.append("active = ?")
+            params.append(1 if data["active"] else 0)
+        if "percent" in data:
+            try:
+                percent = int(data["percent"])
+            except (TypeError, ValueError):
+                return self.send_json({"error": "نسبة الخصم غير صالحة."}, 400)
+            if not 1 <= percent <= 90:
+                return self.send_json({"error": "نسبة الخصم يجب أن تكون بين 1 و90."}, 400)
+            updates.append("percent = ?")
+            params.append(percent)
+        if "usageLimit" in data:
+            try:
+                limit = int(data["usageLimit"])
+            except (TypeError, ValueError):
+                return self.send_json({"error": "حد الاستخدام غير صالح."}, 400)
+            if not 0 <= limit <= 1_000_000:
+                return self.send_json({"error": "حد الاستخدام يجب أن يكون بين صفر ومليون."}, 400)
+            updates.append("usage_limit = ?")
+            params.append(limit)
+        if "expiresAt" in data:
+            expires = str(data["expiresAt"] or "").strip()
+            if expires:
+                try:
+                    datetime.fromisoformat(expires)
+                except ValueError:
+                    return self.send_json({"error": "تاريخ الانتهاء غير صالح."}, 400)
+            updates.append("expires_at = ?")
+            params.append(expires)
+        if not updates:
+            return self.send_json({"error": "لا توجد بيانات للتحديث."}, 400)
+        params.append(code)
+        with get_conn() as conn:
+            cur = conn.execute("UPDATE coupons SET " + ", ".join(updates) + " WHERE code = ?", params)
+            if not cur.rowcount:
+                return self.send_json({"error": "الكود غير موجود."}, 404)
+        self.send_json({"ok": True})
 
     def handle_delete_coupon(self, code: str) -> None:
         with get_conn() as conn:
             cur = conn.execute("DELETE FROM coupons WHERE code = ?", (code.upper(),))
             if cur.rowcount == 0:
                 return self.send_json({"error": "الكود غير موجود."}, 404)
+        self.send_json({"ok": True})
+
+    def handle_delete_newsletter(self, raw_id: str) -> None:
+        try:
+            subscriber_id = int(raw_id)
+        except ValueError:
+            return self.send_json({"error": "معرّف المشترك غير صالح."}, 400)
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM newsletter WHERE id = ?", (subscriber_id,))
+            if not cur.rowcount:
+                return self.send_json({"error": "المشترك غير موجود."}, 404)
         self.send_json({"ok": True})
 
     def handle_upload_image(self) -> None:
@@ -1923,6 +2010,26 @@ class SajaHandler(BaseHTTPRequestHandler):
         filename = f"prod-{secrets.token_hex(6)}.{ext}"
         (images_dir / filename).write_bytes(raw_bytes)
         self.send_json({"path": f"images/{filename}"}, 201)
+
+    def handle_admin_products(self, qs: dict) -> None:
+        search = str((qs.get("q") or [""])[0]).strip()[:100]
+        include_archived = str((qs.get("archived") or ["0"])[0]) == "1"
+        clauses = []
+        params: list = []
+        if not include_archived:
+            clauses.append("archived = 0")
+        if search:
+            clauses.append("(name LIKE ? OR category LIKE ? OR family LIKE ? OR id LIKE ?)")
+            params.extend([f"%{search}%"] * 4)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with get_conn() as conn:
+            rows = conn.execute("SELECT * FROM products" + where + " ORDER BY archived ASC, featured DESC, created_at ASC", params).fetchall()
+        products = []
+        for row in rows:
+            product = row_to_product(row)
+            product["archived"] = bool(row["archived"])
+            products.append(product)
+        self.send_json({"products": products})
 
     def handle_create_product(self) -> None:
         try:
@@ -2017,6 +2124,10 @@ class SajaHandler(BaseHTTPRequestHandler):
         if "featured" in data:
             updates.append("featured = ?")
             params.append(1 if data["featured"] else 0)
+
+        if "archived" in data:
+            updates.append("archived = ?")
+            params.append(1 if data["archived"] else 0)
 
         if not updates:
             return self.send_json({"error": "لا توجد بيانات للتحديث."}, 400)
