@@ -218,8 +218,10 @@
       <div class="admin-layout">
         <aside class="admin-sidebar" id="admin-sidebar" aria-label="أقسام لوحة الإدارة">
           <button type="button" class="filter-tab is-active" data-tab="overview">نظرة عامة</button>
-          <button type="button" class="filter-tab" data-tab="orders">الطلبات</button>
+          <button type="button" class="filter-tab" data-tab="orders">الطلبات <span id="new-order-badge" class="attention-count" hidden>0</span></button>
           <button type="button" class="filter-tab" data-tab="products">المنتجات</button>
+          <button type="button" class="filter-tab" data-tab="customers">العملاء</button>
+          <button type="button" class="filter-tab" data-tab="reports">التقارير</button>
           <button type="button" class="filter-tab" data-tab="coupons">أكواد الخصم</button>
           <button type="button" class="filter-tab" data-tab="reviews">التقييمات</button>
           <button type="button" class="filter-tab" data-tab="messages">رسائل التواصل</button>
@@ -299,6 +301,8 @@
       let activeTab = "overview";
       let renderedTab = "";
       let cachedProducts = [];
+      let orderQuery = "", orderStatus = "all", orderFrom = "", orderTo = "", orderPage = 1;
+      let newOrderCursor = 0, newOrderCount = 0, orderAlertTimer = null;
 
       const getToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
 
@@ -362,7 +366,7 @@
       function showDash() {
         loginView.hidden = true; dashView.hidden = false; logoutBtn.hidden = false;
         const requested = location.hash.replace(/^#/, "");
-        const allowed = ["overview","orders","products","coupons","reviews","messages","newsletter","auth-events","settings"];
+        const allowed = ["overview","orders","products","customers","reports","coupons","reviews","messages","newsletter","auth-events","settings"];
         activeTab = allowed.includes(requested) ? requested : "overview";
         loadTab(activeTab);
       }
@@ -475,7 +479,7 @@
 
       async function loadTab(tab) {
         activeTab = tab;
-        const allowed = ["overview","orders","products","coupons","reviews","messages","newsletter","auth-events","settings"];
+        const allowed = ["overview","orders","products","customers","reports","coupons","reviews","messages","newsletter","auth-events","settings"];
         if (!allowed.includes(tab)) tab = "overview";
         if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
         document.querySelectorAll("[data-tab]").forEach((b) => {
@@ -496,6 +500,8 @@
         try {
           if (tab === "orders") await renderOrders();
           else if (tab === "products") await renderProducts();
+          else if (tab === "customers") await renderCustomers();
+          else if (tab === "reports") await renderReports();
           else if (tab === "coupons") await renderCoupons();
           else if (tab === "reviews") await renderReviews();
           else if (tab === "messages") await renderMessages();
