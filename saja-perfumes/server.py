@@ -42,6 +42,17 @@ EG_PHONE_RE = re.compile(r"^01[0125]\d{8}$")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 COUPON_RE = re.compile(r"^[A-Z0-9_-]{3,20}$")
 
+
+def detect_image_extension(raw_bytes: bytes) -> str | None:
+    """Return the actual image type using file signatures, not the client MIME label."""
+    if raw_bytes.startswith(b"\\xff\\xd8\\xff"):
+        return "jpg"
+    if raw_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        return "png"
+    if len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        return "webp"
+    return None
+
 # Simple in-memory login rate limiter: ip -> list[timestamp]
 _FAILED_LOGINS: dict[str, list[float]] = {}
 _LOGIN_LOCK = threading.Lock()
@@ -1180,7 +1191,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         if not m:
             return self.send_json({"error": "ارفع صورة بصيغة JPG أو PNG أو WebP فقط."}, 400)
 
-        ext = "jpg" if m.group(1) in ("jpeg", "jpg") else m.group(1)
+        declared_ext = "jpg" if m.group(1) in ("jpeg", "jpg") else m.group(1)
         try:
             raw_bytes = base64.b64decode(m.group(2), validate=True)
         except Exception:
@@ -1188,6 +1199,10 @@ class SajaHandler(BaseHTTPRequestHandler):
 
         if len(raw_bytes) == 0 or len(raw_bytes) > 5 * 1024 * 1024:
             return self.send_json({"error": "الحد الأقصى لحجم الصورة 5 ميجابايت."}, 400)
+
+        ext = detect_image_extension(raw_bytes)
+        if ext is None or ext != declared_ext:
+            return self.send_json({"error": "محتوى الملف لا يطابق صيغة الصورة المعلنة."}, 400)
 
         images_dir = BASE_DIR / "images"
         images_dir.mkdir(exist_ok=True)
