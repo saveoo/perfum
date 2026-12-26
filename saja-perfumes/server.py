@@ -216,6 +216,20 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def cairo_date_bounds(date_from: str, date_to: str) -> tuple[str, str]:
+    """Convert inclusive Cairo calendar dates to a UTC half-open interval."""
+    try:
+        first = datetime.fromisoformat(date_from).date()
+        last = datetime.fromisoformat(date_to).date()
+    except (TypeError, ValueError) as exc:
+        raise ValueError("استخدم التاريخ بصيغة سنة-شهر-يوم.") from exc
+    if first > last or (last - first).days > 3660:
+        raise ValueError("نطاق التاريخ غير صالح أو أطول من المسموح.")
+    start = datetime.combine(first, datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc)
+    end = datetime.combine(last + timedelta(days=1), datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc)
+    return start.isoformat(timespec="seconds"), end.isoformat(timespec="seconds")
+
+
 def hash_customer_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS)
@@ -799,6 +813,10 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.handle_customer_security_events()
         if path == "/api/products":
             return self.handle_list_products(qs)
+        if path == "/api/admin/products":
+            if self.require_admin():
+                return self.handle_admin_products(qs)
+            return
         if path == "/api/settings":
             with get_conn() as conn:
                 return self.send_json({"settings": get_settings(conn)})
@@ -968,6 +986,7 @@ class SajaHandler(BaseHTTPRequestHandler):
                 "(name LIKE ? OR short_notes LIKE ? OR description LIKE ? OR top_notes LIKE ? OR heart_notes LIKE ? OR base_notes LIKE ?)"
             )
             params.extend([like] * 6)
+        clauses.append("archived = 0")
         sql = "SELECT * FROM products"
         if clauses:
             sql += " WHERE " + " AND ".join(clauses)
@@ -1196,11 +1215,10 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": str(exc)}, 400)
         code = str(data.get("code", "")).strip().upper()
         with get_conn() as conn:
-            row = conn.execute(
-                "SELECT code, percent FROM coupons WHERE code = ? AND active = 1", (code,)
-            ).fetchone()
-        if not row:
-            return self.send_json({"error": "كود الخصم غير صحيح أو منتهي الصلاحية."}, 404)
+            row = conn.execute("SELECT code, percent, expires_at, usage_limit FROM coupons WHERE code = ? AND active = 1", (code,)).fetchone()
+            used = int(conn.execute("SELECT COUNT(*) FROM orders WHERE discount_code = ? AND status != 'cancelled'", (code,)).fetchone()[0])
+        if not row or (row["expires_at"] and row["expires_at"] < datetime.now(CAIRO_TZ).date().isoformat()) or (row["usage_limit"] and used >= row["usage_limit"]):
+            return self.send_json({"error": "كود الخصم غير صحيح أو منتهي الصلاحية أو بلغ حد الاستخدام."}, 404)
         self.send_json({"code": row["code"], "percent": row["percent"]})
 
     def handle_create_order(self) -> None:
@@ -1214,7 +1232,10 @@ class SajaHandler(BaseHTTPRequestHandler):
         gov = str(data.get("governorate", "")).strip()
         address = str(data.get("address", "")).strip()
         notes = str(data.get("notes", "")).strip()
+        gift_message = str(data.get("giftMessage", "")).strip()
         coupon_code = str(data.get("couponCode", "")).strip().upper()
+        if len(notes) > 2000 or len(gift_message) > 1000:
+            return self.send_json({"error": "الملاحظات أو رسالة الهدية أطول من المسموح."}, 400)
         items = data.get("items")
 
         if len(name) < 3:
@@ -1280,11 +1301,12 @@ class SajaHandler(BaseHTTPRequestHandler):
                 applied_code = ""
                 if coupon_code:
                     c_row = conn.execute(
-                        "SELECT code, percent FROM coupons WHERE code = ? AND active = 1",
+                        "SELECT code, percent, expires_at, usage_limit FROM coupons WHERE code = ? AND active = 1",
                         (coupon_code,),
                     ).fetchone()
-                    if not c_row:
-                        raise ValueError("كود الخصم غير صحيح أو منتهي الصلاحية.")
+                    used = int(conn.execute("SELECT COUNT(*) FROM orders WHERE discount_code = ? AND status != 'cancelled'", (coupon_code,)).fetchone()[0])
+                    if not c_row or (c_row["expires_at"] and c_row["expires_at"] < datetime.now(CAIRO_TZ).date().isoformat()) or (c_row["usage_limit"] and used >= c_row["usage_limit"]):
+                        raise ValueError("كود الخصم غير صحيح أو منتهي الصلاحية أو بلغ حد الاستخدام.")
                     applied_code = c_row["code"]
                     discount_amount = round(subtotal * c_row["percent"] / 100)
 
@@ -1301,19 +1323,20 @@ class SajaHandler(BaseHTTPRequestHandler):
                 cur = conn.execute(
                     """
                     INSERT INTO orders (
-                        customer_name, phone, governorate, address, notes,
+                        customer_name, phone, governorate, address, notes, gift_message,
                         items_json, subtotal, discount_code, discount_amount,
                         shipping_fee, total, status, created_at, user_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)
                     """,
                     (
-                        name, phone, gov, address, notes,
+                        name, phone, gov, address, notes, gift_message,
                         json.dumps(normalized_items, ensure_ascii=False),
                         subtotal, applied_code, discount_amount,
                         shipping_fee, total, utc_now(), customer["id"] if customer else None,
                     ),
                 )
                 order_id = cur.lastrowid
+                conn.execute("INSERT INTO order_status_history (order_id, old_status, new_status, note, created_at) VALUES (?, '', 'new', 'تم إنشاء الطلب', ?)", (order_id, utc_now()))
                 conn.commit()
             except ValueError as exc:
                 conn.rollback()
@@ -1758,7 +1781,9 @@ class SajaHandler(BaseHTTPRequestHandler):
                         )
                         if cur.rowcount != 1:
                             raise ValueError("لا يمكن إعادة تفعيل الطلب: المخزون الحالي لا يكفي.")
-                conn.execute("UPDATE orders SET status = ? WHERE id = ?", (new_status, order_id))
+                if new_status != old_status:
+                    conn.execute("UPDATE orders SET status = ? WHERE id = ?", (new_status, order_id))
+                    conn.execute("INSERT INTO order_status_history (order_id, old_status, new_status, note, created_at) VALUES (?, ?, ?, '', ?)", (order_id, old_status, new_status, utc_now()))
                 conn.commit()
             except (ValueError, sqlite3.Error) as exc:
                 conn.rollback()
