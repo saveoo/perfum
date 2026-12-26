@@ -229,6 +229,23 @@ def cairo_date_bounds(date_from: str, date_to: str) -> tuple[str, str]:
     start = datetime.combine(first, datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc)
     end = datetime.combine(last + timedelta(days=1), datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc)
     return start.isoformat(timespec="seconds"), end.isoformat(timespec="seconds")
+def aggregate_expired_analytics(conn: sqlite3.Connection) -> None:
+    today = datetime.now(CAIRO_TZ).date()
+    today_text = today.isoformat()
+    meta = conn.execute("SELECT last_cleanup_date FROM analytics_meta WHERE id = 1").fetchone()
+    if meta and meta["last_cleanup_date"] == today_text: return
+    cutoff_date = today - timedelta(days=90)
+    cutoff_utc = datetime.combine(cutoff_date, datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc).isoformat(timespec="seconds")
+    old = conn.execute("SELECT visitor_hash, event_type, created_at FROM analytics_events WHERE created_at < ?", (cutoff_utc,)).fetchall()
+    buckets = {}
+    for event in old:
+        day = datetime.fromisoformat(event["created_at"]).astimezone(CAIRO_TZ).date().isoformat()
+        bucket = buckets.setdefault(day, {"views": 0, "visitors": set()})
+        if event["event_type"] == "pageview": bucket["views"] += 1; bucket["visitors"].add(event["visitor_hash"])
+    for day, bucket in buckets.items():
+        conn.execute("INSERT INTO analytics_daily (cairo_date, page_views, browsers) VALUES (?, ?, ?) ON CONFLICT(cairo_date) DO UPDATE SET page_views = page_views + excluded.page_views, browsers = browsers + excluded.browsers", (day, bucket["views"], len(bucket["visitors"])))
+    if old: conn.execute("DELETE FROM analytics_events WHERE created_at < ?", (cutoff_utc,))
+    conn.execute("UPDATE analytics_meta SET last_cleanup_date = ? WHERE id = 1", (today_text,))
 def coupon_is_usable(coupon: sqlite3.Row | dict | None, used_count: int, today: str | None = None) -> bool:
     if not coupon or not bool(coupon["active"]):
         return False
@@ -465,7 +482,7 @@ def init_db() -> None:
                 cairo_date TEXT PRIMARY KEY, page_views INTEGER NOT NULL DEFAULT 0, browsers INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS analytics_meta (
-                id INTEGER PRIMARY KEY CHECK (id = 1), start_date TEXT NOT NULL
+                id INTEGER PRIMARY KEY CHECK (id = 1), start_date TEXT NOT NULL, last_cleanup_date TEXT NOT NULL DEFAULT ''
             );
             CREATE TABLE IF NOT EXISTS admin_totp_settings (
                 id INTEGER PRIMARY KEY CHECK (id = 1), secret TEXT NOT NULL DEFAULT '',
@@ -533,6 +550,7 @@ def init_db() -> None:
         conn.execute("DELETE FROM customer_sessions WHERE expires_at <= ?", (utc_now(),))
         auth_cutoff = (datetime.now(timezone.utc) - timedelta(days=AUTH_LOG_RETENTION_DAYS)).isoformat(timespec="seconds")
         conn.execute("DELETE FROM auth_events WHERE created_at < ?", (auth_cutoff,))
+        _ensure_column(conn, "analytics_meta", "last_cleanup_date", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "admin_sessions", "actor_user_id", "INTEGER")
         _ensure_column(conn, "admin_sessions", "actor_name", "TEXT NOT NULL DEFAULT 'مالك المتجر'")
         _ensure_column(conn, "admin_sessions", "actor_role", "TEXT NOT NULL DEFAULT 'owner'")
@@ -1655,6 +1673,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         now = utc_now()
         with get_conn() as conn:
             conn.execute("INSERT OR IGNORE INTO analytics_meta (id, start_date) VALUES (1, ?)", (datetime.now(CAIRO_TZ).date().isoformat(),))
+            aggregate_expired_analytics(conn)
             conn.execute("INSERT INTO analytics_events (visitor_hash, path, event_type, created_at) VALUES (?, ?, ?, ?)", (visitor_hash, path, event_type, now))
         return self.send_json({"ok": True}, 202)
 
