@@ -834,6 +834,9 @@
           const f = e.target;
           const btn = f.querySelector('button[type="submit"]');
           btn.disabled = true;
+          let feedback = f.querySelector("[data-add-feedback]");
+          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.addFeedback = "1"; feedback.className = "form-feedback"; f.append(feedback); }
+          feedback.textContent = "جارٍ إضافة العطر…";
           const familyMap = { oud: "عود وشرقي", floral: "زهري", citrus: "حمضي ومنعش", woody: "خشبي" };
           const imgMap = { oud: "images/hero-oud.jpg", floral: "images/perfume-rose.jpg", citrus: "images/perfume-citrus.jpg", woody: "images/perfume-wood.jpg" };
           try {
@@ -848,12 +851,13 @@
                 stock: Number(f.stock.value), shortNotes: f.shortNotes.value
               })
             });
+            feedback.textContent = "تمت إضافة العطر بنجاح ✓";
+            feedback.className = "form-feedback is-success";
             loadSummary();
-            renderProducts();
+            await renderProducts();
           } catch (err) {
-            if (err.message !== "Unauthorized") alert(err.message);
-            btn.disabled = false;
-          }
+            if (err.message !== "Unauthorized") { feedback.textContent = err.message || "تعذّرت إضافة العطر."; feedback.className = "form-feedback is-error"; }
+          } finally { if (btn.isConnected) btn.disabled = false; }
         });
 
         tabContent.querySelectorAll("[data-edit-prod]").forEach((btn) => {
