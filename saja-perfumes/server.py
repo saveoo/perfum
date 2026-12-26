@@ -1551,23 +1551,41 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": str(exc)}, 400)
 
         password = str(data.get("password", ""))
-        if not hmac.compare_digest(password, ADMIN_PASSWORD):
-            self.record_auth_event("admin_login_failed")
-            return self.send_json({"error": "كلمة المرور غير صحيحة."}, 401)
-
-        if not ADMIN_PASSWORD:
-            return self.send_json({"error": "تسجيل دخول الإدارة غير مهيأ على الخادم."}, 503)
+        username = str(data.get("username", "")).strip().lower()
+        otp = str(data.get("otp", "")).strip()
+        actor_id, actor_name, actor_role = None, "مالك المتجر", "owner"
+        if username:
+            with get_conn() as conn:
+                staff = conn.execute("SELECT * FROM admin_users WHERE username = ? AND active = 1", (username,)).fetchone()
+                if not staff or not verify_customer_password(password, staff["password_hash"]):
+                    self.record_auth_event("admin_login_failed")
+                    return self.send_json({"error": "بيانات الدخول غير صحيحة."}, 401)
+                if not staff["totp_secret"] or not verify_totp(staff["totp_secret"], otp):
+                    self.record_auth_event("admin_login_failed")
+                    return self.send_json({"error": "أدخل رمز التحقق الصحيح من تطبيق المصادقة."}, 401)
+                if not staff["totp_enabled"]:
+                    conn.execute("UPDATE admin_users SET totp_enabled = 1, updated_at = ? WHERE id = ?", (utc_now(), staff["id"]))
+                actor_id, actor_name, actor_role = staff["id"], staff["display_name"], staff["role"]
+        else:
+            if not hmac.compare_digest(password, ADMIN_PASSWORD):
+                self.record_auth_event("admin_login_failed")
+                return self.send_json({"error": "كلمة المرور غير صحيحة."}, 401)
+            if not ADMIN_PASSWORD:
+                return self.send_json({"error": "تسجيل دخول الإدارة غير مهيأ على الخادم."}, 503)
+            with get_conn() as conn:
+                owner_totp = conn.execute("SELECT secret, enabled FROM admin_totp_settings WHERE id = 1").fetchone()
+                if owner_totp and owner_totp["enabled"] and not verify_totp(owner_totp["secret"], otp):
+                    return self.send_json({"error": "أدخل رمز التحقق المكوّن من 6 أرقام."}, 401)
 
         token = secrets.token_urlsafe(32)
-        now_dt = datetime.now(timezone.utc)
-        expires_at = (now_dt + timedelta(hours=12)).isoformat(timespec="seconds")
+        expires_at = (datetime.now(timezone.utc) + timedelta(hours=12)).isoformat(timespec="seconds")
         with get_conn() as conn:
             conn.execute(
-                "INSERT INTO admin_sessions (token, created_at, expires_at) VALUES (?, ?, ?)",
-                (token, utc_now(), expires_at),
+                "INSERT INTO admin_sessions (token, created_at, expires_at, actor_user_id, actor_name, actor_role) VALUES (?, ?, ?, ?, ?, ?)",
+                (token, utc_now(), expires_at, actor_id, actor_name, actor_role),
             )
         self.record_auth_event("admin_login_success")
-        self.send_json({"token": token, "expiresAt": expires_at})
+        self.send_json({"token": token, "expiresAt": expires_at, "actor": {"name": actor_name, "role": actor_role}})
 
     def handle_admin_logout(self) -> None:
         auth = self.headers.get("Authorization", "")
