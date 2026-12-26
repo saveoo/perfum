@@ -282,6 +282,7 @@
           <button type="button" class="filter-tab" data-tab="products">المنتجات</button>
           <button type="button" class="filter-tab" data-tab="customers">العملاء</button>
           <button type="button" class="filter-tab" data-tab="reports">التقارير</button>
+          <button type="button" class="filter-tab" data-tab="analytics">إحصاءات الزيارة</button>
           <button type="button" class="filter-tab" data-tab="coupons">أكواد الخصم</button>
           <button type="button" class="filter-tab" data-tab="reviews">التقييمات</button>
           <button type="button" class="filter-tab" data-tab="messages">رسائل التواصل</button>
@@ -504,7 +505,7 @@
           });
         } catch (error) { if (error.message === "Unauthorized") return; }
         const requested = location.hash.replace(/^#/, "");
-        const allowed = ["overview","orders","products","customers","reports","coupons","reviews","messages","newsletter","auth-events","staff","audit-log","settings"];
+        const allowed = ["overview","orders","products","customers","reports","analytics","coupons","reviews","messages","newsletter","auth-events","staff","audit-log","settings"];
         activeTab = allowed.includes(requested) ? requested : "overview";
         loadTab(activeTab);
         startOrderAlerts();
@@ -647,6 +648,7 @@
           else if (tab === "products") await renderProducts();
           else if (tab === "customers") await renderCustomers();
           else if (tab === "reports") await renderReports();
+          else if (tab === "analytics") await renderAnalytics();
           else if (tab === "coupons") await renderCoupons();
           else if (tab === "reviews") await renderReviews();
           else if (tab === "messages") await renderMessages();
@@ -1138,6 +1140,12 @@
         }
       }
 
+      async function renderAnalytics() {
+        const result = await api("/api/admin/analytics");
+        if (!result.enabled) { tabContent.innerHTML = "<section class='dashboard-panel'><h2>إحصاءات الزيارة</h2><p class='dashboard-panel-note'>التجميع جاهز، لكن جمع البيانات متوقف حتى اعتماد سياسة الخصوصية وتفعيل الإعداد المخصص على الخادم.</p><p>لا تُرسل بيانات زوار المتجر حالياً.</p></section>"; return; }
+        const rows = (result.daily || []).map((day) => `<tr><td>${esc(day.date)}</td><td>${Number(day.views).toLocaleString("en-US")}</td><td>${Number(day.browsers).toLocaleString("en-US")}</td></tr>`).join("");
+        tabContent.innerHTML = `<section class="dashboard-panel"><h2>إحصاءات الزيارة</h2><p class="dashboard-panel-note">تاريخ بدء القياس: ${esc(result.startDate || "—")} · المتصلون الآن: <strong>${Number(result.onlineBrowsers || 0).toLocaleString("en-US")}</strong> متصفحاً</p><div class="table-wrap"><table><thead><tr><th scope="col">اليوم (القاهرة)</th><th scope="col">مشاهدات الصفحات</th><th scope="col">المتصفحات</th></tr></thead><tbody>${rows || "<tr><td colspan='3'>لا توجد بيانات بعد.</td></tr>"}</tbody></table></div><p class="dashboard-panel-note">تُحذف الأحداث التفصيلية بعد 90 يوماً وتُحتفظ بالإجماليات اليومية فقط.</p></section>`;
+      }
       async function renderStaff() {
         const result = await api("/api/admin/staff");
         const roles = (result.roles || []).map((role) => `<option value="${esc(role.id)}">${esc(role.label)}</option>`).join("");
