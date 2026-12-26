@@ -86,6 +86,9 @@
     .product-add-panel { border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); padding:14px 18px; }
     .product-add-panel summary { cursor:pointer; color:var(--accent); font-weight:700; }
     .product-add-panel[open] { padding-bottom:18px; }
+    .product-add-panel[open] { position:fixed; z-index:130; inset-block:0; inset-inline-end:0; width:min(560px,95vw); max-height:100vh; overflow-y:auto; border-radius:0; padding:20px; box-shadow:-18px 0 48px rgba(28,26,23,.18); background:var(--surface); }
+    .product-add-panel[open] summary { position:sticky; top:0; z-index:2; padding:8px 0 14px; background:var(--surface); }
+
     #tab-content:has(#add-prod-form) { display:flex; flex-direction:column; gap:16px; }
     #tab-content:has(#add-prod-form) .product-list-panel { order:1; }
     #tab-content:has(#add-prod-form) .product-add-panel { order:2; }
@@ -870,8 +873,13 @@
         const addProductForm = document.getElementById("add-prod-form");
         const addProductDetails = document.createElement("details");
         addProductDetails.className = "product-add-panel";
+        addProductDetails.setAttribute("aria-label", "نموذج إضافة عطر");
         const addProductSummary = document.createElement("summary");
         addProductSummary.textContent = "+ إضافة عطر جديد";
+        addProductDetails.addEventListener("toggle", () => {
+          addProductSummary.textContent = addProductDetails.open ? "إغلاق نموذج الإضافة ×" : "+ إضافة عطر جديد";
+          if (addProductDetails.open) addProductForm.querySelector("input[name='id']")?.focus();
+        });
         addProductDetails.append(addProductSummary);
         addProductForm.parentNode.insertBefore(addProductDetails, addProductForm);
         addProductDetails.append(addProductForm);
