@@ -264,11 +264,11 @@ def verify_customer_password(password: str, stored: str) -> bool:
 
 ADMIN_ROLES = {
     "owner": {"*"},
-    "manager": {"orders.read", "orders.write", "customers.read", "reports.read", "catalog.read", "catalog.write", "coupons.write", "support.read", "support.write", "settings.write", "security.read"},
-    "orders": {"orders.read", "orders.write", "customers.read"},
-    "catalog": {"catalog.read", "catalog.write"},
-    "support": {"support.read", "support.write"},
-    "analyst": {"orders.read", "customers.read", "reports.read"},
+    "manager": {"dashboard.read", "orders.read", "orders.write", "customers.read", "reports.read", "catalog.read", "catalog.write", "coupons.write", "support.read", "support.write", "settings.write", "security.read"},
+    "orders": {"dashboard.read", "orders.read", "orders.write", "customers.read"},
+    "catalog": {"dashboard.read", "catalog.read", "catalog.write"},
+    "support": {"dashboard.read", "support.read", "support.write"},
+    "analyst": {"dashboard.read", "orders.read", "customers.read", "reports.read"},
 }
 ADMIN_ROLE_LABELS = {"owner": "مالك المتجر", "manager": "مدير", "orders": "الطلبات", "catalog": "المنتجات", "support": "خدمة العملاء", "analyst": "التقارير"}
 
@@ -303,7 +303,8 @@ def admin_permission_for_request(path: str, method: str) -> str | None:
         return "owner.only"
     if path.startswith(("/api/admin/orders", "/api/admin/customers")):
         return "orders.write" if method in {"POST", "PATCH", "DELETE"} else "orders.read"
-    if path.startswith("/api/admin/reports") or path == "/api/admin/summary": return "reports.read"
+    if path.startswith("/api/admin/reports"): return "reports.read"
+    if path == "/api/admin/summary": return "dashboard.read"
     if path.startswith(("/api/admin/products", "/api/admin/upload")):
         return "catalog.write" if method in {"POST", "PATCH", "DELETE"} else "catalog.read"
     if path.startswith("/api/admin/coupons"): return "coupons.write"
@@ -963,6 +964,12 @@ class SajaHandler(BaseHTTPRequestHandler):
         if re.match(r"^/api/admin/customers/[^/]+$", path):
             if self.require_admin():
                 return self.handle_admin_customer_detail(path.rsplit("/", 1)[1])
+            return
+        if path == "/api/admin/me":
+            if self.require_admin():
+                actor = self.current_admin()
+                role = actor["actor_role"]
+                return self.send_json({"actor": {"name": actor["actor_name"], "role": role, "roleLabel": ADMIN_ROLE_LABELS.get(role, role)}, "permissions": sorted(ADMIN_ROLES.get(role, set())), "isOwner": role == "owner"})
             return
         if path == "/api/admin/staff":
             if self.require_admin(): return self.handle_admin_staff_list()
