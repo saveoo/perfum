@@ -71,7 +71,38 @@
     document.querySelectorAll(".account-action-slot").forEach((slot) => setState(slot, data.user || null));
   }
 
+  function injectAccountStyles() {
+    if (document.getElementById("saja-account-nav-styles")) return;
+    const style = document.createElement("style");
+    style.id = "saja-account-nav-styles";
+    style.textContent = `
+      .site-header .header-inner .header-actions { display:inline-flex; align-items:center; gap:10px; }
+      .site-header .header-inner .account-action-slot { display:inline-flex; align-items:center; justify-content:center; flex:0 0 132px; width:132px; min-width:132px; }
+      .site-header .header-inner a.account-trigger {
+        box-sizing:border-box; position:relative; display:inline-flex !important; visibility:visible !important;
+        align-items:center; justify-content:center; gap:8px; width:100%; min-height:38px; padding:8px 14px;
+        overflow:hidden; border:1px solid var(--line, #d8d1c5); border-radius:999px;
+        background:var(--surface, #fff); color:var(--ink, #25221e); text-decoration:none;
+        font:500 .9rem/1.2 var(--font-ui, inherit); white-space:nowrap;
+        transition:width 420ms cubic-bezier(.22,1,.36,1), min-height 420ms cubic-bezier(.22,1,.36,1), padding 420ms cubic-bezier(.22,1,.36,1), border-color 260ms ease, background-color 260ms ease, transform 180ms ease;
+      }
+      .site-header .header-inner .account-trigger[aria-busy="true"] { visibility:visible !important; }
+      .site-header .header-inner .account-trigger-label { display:inline-block; max-width:110px; opacity:1; transform:translateY(0); transition:opacity 260ms ease, transform 420ms cubic-bezier(.22,1,.36,1), max-width 420ms cubic-bezier(.22,1,.36,1); }
+      .site-header .header-inner .account-trigger-icon { display:inline-flex; align-items:center; justify-content:center; width:0; height:20px; overflow:hidden; opacity:0; transform:scale(.72) rotate(-8deg); transition:width 420ms cubic-bezier(.22,1,.36,1), opacity 260ms ease 80ms, transform 500ms cubic-bezier(.22,1,.36,1); }
+      .site-header .header-inner .account-trigger-icon svg { display:block; width:20px; height:20px; flex:0 0 20px; }
+      .site-header .header-inner .account-trigger.is-authenticated { width:44px; min-height:44px; padding:0; border-radius:50%; }
+      .site-header .header-inner .account-trigger.is-authenticated .account-trigger-label { max-width:0; opacity:0; transform:translateY(-7px); }
+      .site-header .header-inner .account-trigger.is-authenticated .account-trigger-icon { width:22px; height:22px; opacity:1; transform:scale(1) rotate(0); }
+      .site-header .header-inner .account-trigger:active { transform:scale(.96); }
+      @media (hover:hover) { .site-header .header-inner .account-trigger:hover { border-color:var(--accent, #9b8158); } }
+      @media (max-width:780px) { .site-header .header-inner .account-action-slot { flex-basis:116px; width:116px; min-width:116px; } .site-header .header-inner .header-actions { gap:8px; } }
+      @media (prefers-reduced-motion:reduce) { .site-header .header-inner .account-trigger, .site-header .header-inner .account-trigger * { transition:none !important; } }
+    `;
+    document.head.appendChild(style);
+  }
+
   function init() {
+    injectAccountStyles();
     removeLegacyAccountLinks();
     document.querySelectorAll(".site-header .header-inner").forEach((headerInner) => {
       const actions = ensureActions(headerInner);
