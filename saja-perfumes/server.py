@@ -7,6 +7,7 @@ Environment variables:
     SAJA_ADMIN_PASS=...    Required strong admin password (16+ characters)
     TELEGRAM_BOT_TOKEN=... Optional Telegram bot token for instant order alerts
     TELEGRAM_CHAT_ID=...   Optional Telegram chat ID for instant order alerts
+    SAJA_TRUSTED_PROXY_IPS=... Comma-separated trusted proxy IPs/CIDRs for client IP resolution
 """
 
 from __future__ import annotations
@@ -1052,11 +1053,11 @@ class SajaHandler(BaseHTTPRequestHandler):
             rows = conn.execute(
                 """SELECT event_type, ip_address, user_agent, created_at
                    FROM auth_events WHERE user_id = ?
-                   AND event_type IN ('login_success', 'register_success', 'logout')
+                   AND event_type IN ('login_success', 'login_failed', 'register_success', 'logout')
                    ORDER BY id DESC LIMIT 10""",
                 (user["id"],),
             ).fetchall()
-        labels = {"login_success": "تسجيل دخول", "register_success": "إنشاء الحساب", "logout": "تسجيل خروج"}
+        labels = {"login_success": "تسجيل دخول ناجح", "login_failed": "محاولة دخول فاشلة", "register_success": "إنشاء الحساب", "logout": "تسجيل خروج"}
         self.send_json({"events": [
             {"event": labels.get(r["event_type"], "نشاط الحساب"), "ip": r["ip_address"],
              "device": r["user_agent"], "createdAt": r["created_at"]}
