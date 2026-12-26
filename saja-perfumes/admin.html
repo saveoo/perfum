@@ -40,6 +40,11 @@
     .file-picker input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
     .file-picker button { border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface); padding:8px 12px; font:inherit; cursor:pointer; }
     .file-picker-preview { max-width:100%; width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+    .settings-group { grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; border:1px solid var(--line); border-radius:var(--radius-md); padding:16px; min-width:0; }
+    .settings-group legend { padding-inline:8px; font-weight:700; font-family:var(--font-display); }
+    .settings-savebar { position:sticky; bottom:10px; z-index:5; background:var(--surface); padding:12px; border:1px solid var(--line); border-radius:var(--radius-md); box-shadow:var(--shadow-card); flex-wrap:wrap; }
+    .settings-dirty { color:var(--danger); font-size:.82rem; }
+    @media(max-width:640px) { .settings-group { grid-template-columns:1fr; } }
     .product-add-panel { border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); padding:14px 18px; }
     .product-add-panel summary { cursor:pointer; color:var(--accent); font-weight:700; }
     .product-add-panel[open] { padding-bottom:18px; }
@@ -832,12 +837,40 @@
               <span id="settings-fb" class="form-feedback" style="margin:0;"></span>
             </div>
           </form>`;
-        document.getElementById("settings-form").addEventListener("submit", async (e) => {
+        const settingsForm = document.getElementById("settings-form");
+        const saveBar = settingsForm.querySelector("#settings-fb").parentElement;
+        const labels = new Map([...settingsForm.querySelectorAll(":scope > label")].map((label) => [label.querySelector("input,textarea,select")?.name, label]));
+        settingsForm.innerHTML = "";
+        const groups = [
+          ["العلامة التجارية", ["brand_name","brand_sub","announcement"]],
+          ["الصفحة الرئيسية", ["hero_note","heroImageFile","hero_title","hero_desc"]],
+          ["الشحن", ["free_shipping_threshold","shipping_fee"]],
+          ["التواصل", ["whatsapp","email","footer_tagline"]]
+        ];
+        groups.forEach(([title,names]) => {
+          const fieldset = document.createElement("fieldset"); fieldset.className = "settings-group";
+          const legend = document.createElement("legend"); legend.textContent = title; fieldset.append(legend);
+          names.forEach((name) => { const label = labels.get(name); if (label) fieldset.append(label); });
+          settingsForm.append(fieldset);
+        });
+        settingsForm.append(saveBar);
+        saveBar.classList.add("settings-savebar");
+        const dirtyNote = document.createElement("span"); dirtyNote.className = "settings-dirty"; dirtyNote.textContent = "لديك تغييرات غير محفوظة"; dirtyNote.hidden = true;
+        saveBar.prepend(dirtyNote);
+        const markDirty = () => { dirtyNote.hidden = false; settingsForm.dataset.dirty = "1"; };
+        settingsForm.addEventListener("input", markDirty);
+        settingsForm.addEventListener("change", markDirty);
+        window.addEventListener("beforeunload", (event) => {
+          if (settingsForm.isConnected && settingsForm.dataset.dirty === "1") { event.preventDefault(); event.returnValue = ""; }
+        });
+        enhanceFilePickers(settingsForm);
+        settingsForm.addEventListener("submit", async (e) => {
           e.preventDefault();
           const f = e.target;
           const fb = document.getElementById("settings-fb");
           fb.textContent = "جاري الحفظ...";
           fb.className = "form-feedback";
+          const saveButton = f.querySelector('button[type="submit"]'); saveButton.disabled = true;
           try {
             const payload = {
               brand_name: f.brand_name.value,
@@ -857,12 +890,13 @@
             await api("/api/admin/settings", { method: "PATCH", body: JSON.stringify(payload) });
             fb.textContent = "تم حفظ التعديلات وستظهر فوراً في المتجر ✓";
             fb.className = "form-feedback is-success";
+            settingsForm.dataset.dirty = "0"; dirtyNote.hidden = true;
           } catch (err) {
             if (err.message !== "Unauthorized") {
               fb.textContent = err.message || "تعذّر الحفظ.";
               fb.className = "form-feedback is-error";
             }
-          }
+          } finally { saveButton.disabled = false; }
         });
       }
 
