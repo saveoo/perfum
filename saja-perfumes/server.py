@@ -262,6 +262,62 @@ def verify_customer_password(password: str, stored: str) -> bool:
         return False
 
 
+ADMIN_ROLES = {
+    "owner": {"*"},
+    "manager": {"orders.read", "orders.write", "customers.read", "reports.read", "catalog.read", "catalog.write", "coupons.write", "support.read", "support.write", "settings.write", "security.read"},
+    "orders": {"orders.read", "orders.write", "customers.read"},
+    "catalog": {"catalog.read", "catalog.write"},
+    "support": {"support.read", "support.write"},
+    "analyst": {"orders.read", "customers.read", "reports.read"},
+}
+ADMIN_ROLE_LABELS = {"owner": "مالك المتجر", "manager": "مدير", "orders": "الطلبات", "catalog": "المنتجات", "support": "خدمة العملاء", "analyst": "التقارير"}
+
+def admin_password_hash(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS)
+    return "pbkdf2_sha256$%s$%s$%s" % (PASSWORD_ITERATIONS, base64.urlsafe_b64encode(salt).decode("ascii"), base64.urlsafe_b64encode(digest).decode("ascii"))
+
+def generate_totp_secret() -> str:
+    return base64.b32encode(secrets.token_bytes(20)).decode("ascii").rstrip("=")
+
+def verify_totp(secret: str, code: str, now: int | None = None) -> bool:
+    code = re.sub(r"\\s+", "", str(code or ""))
+    if not re.fullmatch(r"\\d{6}", code):
+        return False
+    try:
+        key = base64.b32decode(secret.upper() + "=" * ((8 - len(secret) % 8) % 8))
+    except (ValueError, TypeError):
+        return False
+    counter = int((now if now is not None else datetime.now(timezone.utc).timestamp()) // 30)
+    for offset in (-1, 0, 1):
+        digest = hmac.new(key, (counter + offset).to_bytes(8, "big"), hashlib.sha1).digest()
+        index = digest[-1] & 0x0F
+        value = (int.from_bytes(digest[index:index + 4], "big") & 0x7FFFFFFF) % 1000000
+        if hmac.compare_digest(f"{value:06d}", code):
+            return True
+    return False
+
+def admin_permission_for_request(path: str, method: str) -> str | None:
+    path = urlparse(path).path
+    if path.startswith(("/api/admin/staff", "/api/admin/audit-log", "/api/admin/2fa")):
+        return "owner.only"
+    if path.startswith(("/api/admin/orders", "/api/admin/customers")):
+        return "orders.write" if method in {"POST", "PATCH", "DELETE"} else "orders.read"
+    if path.startswith("/api/admin/reports") or path == "/api/admin/summary": return "reports.read"
+    if path.startswith(("/api/admin/products", "/api/admin/upload")):
+        return "catalog.write" if method in {"POST", "PATCH", "DELETE"} else "catalog.read"
+    if path.startswith("/api/admin/coupons"): return "coupons.write"
+    if path.startswith(("/api/admin/messages", "/api/admin/newsletter", "/api/admin/reviews")):
+        return "support.write" if method in {"POST", "PATCH", "DELETE"} else "support.read"
+    if path.startswith("/api/admin/auth-events"): return "security.read"
+    if path.startswith("/api/admin/settings"): return "settings.write"
+    return None
+
+def admin_role_allows(role: str, permission: str | None) -> bool:
+    return True if role == "owner" or permission is None else permission in ADMIN_ROLES.get(role, set())
+
+def admin_totp_uri(secret: str, username: str) -> str:
+    return f"otpauth://totp/Saja%20Perfumes:{username}?secret={secret}&issuer=Saja%20Perfumes&algorithm=SHA1&digits=6&period=30"
 def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
