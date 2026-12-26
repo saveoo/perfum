@@ -647,6 +647,8 @@ class SajaHandler(BaseHTTPRequestHandler):
                 "INSERT INTO auth_events (user_id, event_type, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?)",
                 (user_id, event_type, ip, user_agent, utc_now()),
             )
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=AUTH_LOG_RETENTION_DAYS)).isoformat(timespec="seconds")
+            conn.execute("DELETE FROM auth_events WHERE created_at < ?", (cutoff,))
 
     def is_admin(self) -> bool:
         auth = self.headers.get("Authorization", "")
@@ -686,7 +688,7 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def auth_rate_limited(self, key: str) -> bool:
         cutoff = (datetime.now(timezone.utc) - timedelta(seconds=LOGIN_WINDOW_SEC)).isoformat(timespec="seconds")
-        ip = key.split(":", 1)[0]
+        ip = key.rsplit(":", 1)[0]
         with get_conn() as conn:
             count = conn.execute(
                 "SELECT COUNT(*) FROM auth_events WHERE ip_address = ? AND event_type IN ('login_failed', 'register_failed') AND created_at >= ?",
