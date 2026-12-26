@@ -13,6 +13,8 @@ Environment variables:
 from __future__ import annotations
 
 import base64
+import csv
+import io
 import hmac
 import hashlib
 import ipaddress
@@ -30,6 +32,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+from zoneinfo import ZoneInfo
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "saja.db"
@@ -40,6 +43,9 @@ TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 TRUSTED_PROXY_IPS = tuple(ip.strip() for ip in os.environ.get("SAJA_TRUSTED_PROXY_IPS", "").split(",") if ip.strip())
 AUTH_LOG_RETENTION_DAYS = 180
+CAIRO_TZ = ZoneInfo("Africa/Cairo")
+ADMIN_PAGE_SIZE_DEFAULT = 25
+ADMIN_PAGE_SIZE_MAX = 100
 FREE_SHIPPING_THRESHOLD = 800
 SHIPPING_FEE = 60
 ALLOWED_STATUSES = {"new", "confirmed", "shipped", "delivered", "cancelled"}
@@ -317,7 +323,9 @@ def init_db() -> None:
                 code TEXT PRIMARY KEY,
                 percent INTEGER NOT NULL,
                 active INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL DEFAULT '',
+                usage_limit INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS reviews (
@@ -337,7 +345,9 @@ def init_db() -> None:
                 phone TEXT NOT NULL DEFAULT '',
                 email TEXT NOT NULL DEFAULT '',
                 message TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'new',
+                replied_at TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS newsletter (
@@ -362,12 +372,51 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_customer_sessions_expiry ON customer_sessions(expires_at);
             CREATE INDEX IF NOT EXISTS idx_auth_events_ip_time ON auth_events(ip_address, event_type, created_at);
             CREATE INDEX IF NOT EXISTS idx_auth_events_user_time ON auth_events(user_id, created_at);
+            CREATE TABLE IF NOT EXISTS order_status_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+                old_status TEXT NOT NULL DEFAULT '',
+                new_status TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS order_internal_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+                note TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_order_status_history_order ON order_status_history(order_id, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_order_internal_notes_order ON order_internal_notes(order_id, id DESC);
+            CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone);
+            CREATE INDEX IF NOT EXISTS idx_orders_status_date ON orders(status, created_at);
+            CREATE INDEX IF NOT EXISTS idx_messages_status ON messages(status, id DESC);
             """
         )
         # Safe migrations for pre-existing saja.db
         _ensure_column(conn, "orders", "discount_code", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "orders", "discount_amount", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "orders", "user_id", "INTEGER REFERENCES users(id)")
+        _ensure_column(conn, "orders", "gift_message", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "products", "archived", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "coupons", "expires_at", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "coupons", "usage_limit", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "messages", "status", "TEXT NOT NULL DEFAULT 'new'")
+        _ensure_column(conn, "messages", "replied_at", "TEXT NOT NULL DEFAULT ''")
+        # Preserve legacy order notes while extracting the gift-card text into its own field.
+        legacy_gifts = conn.execute("SELECT id, notes FROM orders WHERE gift_message = '' AND notes LIKE '%[تغليف هدية]%'").fetchall()
+        for legacy in legacy_gifts:
+            old_notes = str(legacy["notes"] or "")
+            marker = "[تغليف هدية] "
+            start = old_notes.find(marker)
+            if start < 0:
+                continue
+            prefix = old_notes[:start].strip(" |")
+            gift = old_notes[start + len(marker):].split(" | ", 1)[0].strip()
+            if gift == "بدون رسالة مكتوبة":
+                gift = ""
+            conn.execute("UPDATE orders SET notes = ?, gift_message = ? WHERE id = ?", (prefix, gift, legacy["id"]))
+        conn.execute("INSERT INTO order_status_history (order_id, old_status, new_status, note, created_at) SELECT o.id, '', o.status, 'الحالة المسجلة قبل تفعيل سجل الحالات', o.created_at FROM orders o WHERE NOT EXISTS (SELECT 1 FROM order_status_history h WHERE h.order_id = o.id)")
         _ensure_column(conn, "reviews", "user_id", "INTEGER REFERENCES users(id)")
         _ensure_column(conn, "reviews", "order_id", "INTEGER REFERENCES orders(id)")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_user_product ON reviews(user_id, product_id) WHERE user_id IS NOT NULL")
@@ -393,7 +442,7 @@ def init_db() -> None:
             )
         if conn.execute("SELECT COUNT(*) FROM coupons").fetchone()[0] == 0:
             conn.execute(
-                "INSERT INTO coupons (code, percent, active, created_at) VALUES (?, ?, 1, ?)",
+                "INSERT INTO coupons (code, percent, active, created_at, expires_at, usage_limit) VALUES (?, ?, 1, ?, '', 0)",
                 ("SAJA10", 10, now),
             )
 
@@ -596,6 +645,19 @@ class SajaHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         print(f"[{self.log_date_time_string()}] {format % args}")
 
+    def send_csv(self, rows: list[list], filename: str) -> None:
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer)
+        writer.writerows(rows)
+        body = ("\ufeff" + buffer.getvalue()).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/csv; charset=utf-8")
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
     def send_json(self, payload: dict | list, status: int = 200, extra_headers: dict | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -752,7 +814,31 @@ class SajaHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/admin/orders":
             if self.require_admin():
-                return self.handle_admin_orders()
+                return self.handle_admin_orders(qs)
+            return
+        if path == "/api/admin/orders/export":
+            if self.require_admin():
+                return self.handle_admin_orders_export(qs)
+            return
+        if path == "/api/admin/reports":
+            if self.require_admin():
+                return self.handle_admin_reports(qs)
+            return
+        if path == "/api/admin/customers":
+            if self.require_admin():
+                return self.handle_admin_customers(qs)
+            return
+        if path == "/api/admin/orders/alerts":
+            if self.require_admin():
+                return self.handle_admin_order_alerts(qs)
+            return
+        if re.match(r"^/api/admin/orders/\\d+$", path):
+            if self.require_admin():
+                return self.handle_admin_order_detail(path.rsplit("/", 1)[1])
+            return
+        if re.match(r"^/api/admin/customers/[^/]+$", path):
+            if self.require_admin():
+                return self.handle_admin_customer_detail(path.rsplit("/", 1)[1])
             return
         if path == "/api/admin/auth-events":
             if self.require_admin():
@@ -813,6 +899,10 @@ class SajaHandler(BaseHTTPRequestHandler):
             if self.require_admin():
                 return self.handle_create_coupon()
             return
+        if re.match(r"^/api/admin/orders/\\d+/notes$", path):
+            if self.require_admin():
+                return self.handle_add_order_note(path.split("/")[4])
+            return
         return self.send_json({"error": "المسار غير موجود."}, 404)
 
     def do_PATCH(self) -> None:
@@ -824,6 +914,14 @@ class SajaHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/admin/products/"):
             if self.require_admin():
                 return self.handle_update_product(path.split("/", 4)[4])
+            return
+        if path.startswith("/api/admin/messages/"):
+            if self.require_admin():
+                return self.handle_update_message(path.rsplit("/", 1)[1])
+            return
+        if path.startswith("/api/admin/coupons/"):
+            if self.require_admin():
+                return self.handle_update_coupon(path.rsplit("/", 1)[1])
             return
         if path == "/api/admin/settings":
             if self.require_admin():
@@ -844,6 +942,14 @@ class SajaHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/admin/reviews/"):
             if self.require_admin():
                 return self.handle_delete_review(path.split("/", 4)[4])
+            return
+        if path.startswith("/api/admin/messages/"):
+            if self.require_admin():
+                return self.handle_delete_message(path.rsplit("/", 1)[1])
+            return
+        if path.startswith("/api/admin/newsletter/"):
+            if self.require_admin():
+                return self.handle_delete_newsletter(path.rsplit("/", 1)[1])
             return
         return self.send_json({"error": "المسار غير موجود."}, 404)
 
