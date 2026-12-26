@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hmac
 import hashlib
+from html import escape as html_escape
 import json
 import mimetypes
 import os
@@ -53,6 +54,69 @@ def detect_image_extension(raw_bytes: bytes) -> str | None:
     if len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
         return "webp"
     return None
+
+
+def render_product_seo(document: str, product: dict, product_id: str) -> str:
+    """Render crawlable product metadata from the authoritative catalog record."""
+    name = str(product.get("name") or "عطر سَجَى").strip()
+    short_notes = str(product.get("shortNotes") or "").strip()
+    description = str(product.get("description") or "").strip()
+    meta_description = " ".join(part for part in (short_notes, description) if part)[:300]
+    title = f"{name} — سَجَى"
+    canonical = f"https://perfum.go.altare.global/product.html?id={product_id}"
+    image_path = str(product.get("image") or "images/hero-oud.jpg").strip()
+    parsed_image = urlparse(image_path)
+    if parsed_image.scheme == "https" and parsed_image.netloc:
+        image_url = image_path
+    else:
+        image_url = f"https://perfum.go.altare.global/{image_path.lstrip('/')}"
+    prices = product.get("prices") or {}
+    valid_prices = [int(prices.get(size, 0) or 0) for size in ("50", "100")]
+    valid_prices = [price for price in valid_prices if price > 0]
+    schema = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": name,
+        "description": meta_description,
+        "image": [image_url],
+        "sku": product_id,
+        "category": str(product.get("family") or ""),
+        "brand": {"@type": "Brand", "name": "سَجَى"},
+    }
+    if valid_prices:
+        schema["offers"] = {
+            "@type": "AggregateOffer",
+            "priceCurrency": "EGP",
+            "lowPrice": min(valid_prices),
+            "highPrice": max(valid_prices),
+            "offerCount": len(valid_prices),
+            "availability": "https://schema.org/InStock" if int(product.get("stock") or 0) > 0 else "https://schema.org/OutOfStock",
+            "url": canonical,
+        }
+
+    document = re.sub(r"<title>.*?</title>", f"<title>{html_escape(title)}</title>", document, count=1, flags=re.I | re.S)
+
+    def set_meta(pattern: str, value: str) -> None:
+        nonlocal document
+        escaped = html_escape(value, quote=True)
+        document = re.sub(pattern, lambda match: match.group(1) + escaped + match.group(2), document, count=1, flags=re.I)
+
+    set_meta(r'(<meta\\s+name="description"\\s+content=")[^"]*(")', meta_description)
+    set_meta(r'(<link\\s+rel="canonical"\\s+href=")[^"]*(")', canonical)
+    set_meta(r'(<meta\\s+property="og:type"\\s+content=")[^"]*(")', "product")
+    set_meta(r'(<meta\\s+property="og:title"\\s+content=")[^"]*(")', title)
+    set_meta(r'(<meta\\s+property="og:description"\\s+content=")[^"]*(")', meta_description)
+    set_meta(r'(<meta\\s+property="og:url"\\s+content=")[^"]*(")', canonical)
+    set_meta(r'(<meta\\s+property="og:image"\\s+content=")[^"]*(")', image_url)
+    set_meta(r'(<meta\\s+name="twitter:title"\\s+content=")[^"]*(")', title)
+    set_meta(r'(<meta\\s+name="twitter:description"\\s+content=")[^"]*(")', meta_description)
+    set_meta(r'(<meta\\s+name="twitter:image"\\s+content=")[^"]*(")', image_url)
+
+    schema_json = json.dumps(schema, ensure_ascii=False).replace("</", "<\\\\/")
+    script = f'<script id="product-jsonld" type="application/ld+json">{schema_json}</script>'
+    if "</head>" in document and 'id="product-jsonld"' not in document:
+        document = document.replace("</head>", script + "</head>", 1)
+    return document
 
 # Simple in-memory login rate limiter: ip -> list[timestamp]
 _FAILED_LOGINS: dict[str, list[float]] = {}
@@ -1576,9 +1640,19 @@ class SajaHandler(BaseHTTPRequestHandler):
 
         mime, _ = mimetypes.guess_type(str(target))
         data = target.read_bytes()
+        if rel == "product.html":
+            product_id = (parse_qs(urlparse(self.path).query).get("id") or ["saja-oud"])[0].strip()
+            if re.fullmatch(r"[a-z0-9-]{1,80}", product_id):
+                with get_conn() as conn:
+                    product_row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+                if product_row:
+                    rendered = render_product_seo(data.decode("utf-8"), row_to_product(product_row), product_id)
+                    data = rendered.encode("utf-8")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", f"{mime or 'application/octet-stream'}")
         self.send_header("Content-Length", str(len(data)))
+        if mime and (mime.startswith("text/") or mime in {"application/javascript", "application/json"}):
+            self.send_header("Cache-Control", "no-cache, must-revalidate")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
