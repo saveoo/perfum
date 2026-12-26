@@ -19,11 +19,26 @@
     }
     .track-form {
       display: grid;
-      grid-template-columns: 1fr 1fr auto;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 112px;
       gap: 12px;
-      align-items: end;
+      align-items: stretch;
     }
-    .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
+    .track-form .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+      margin: 0;
+      font-size: 0.9rem;
+    }
+    .track-form .btn {
+      width: 100%;
+      min-width: 0;
+      min-height: 46px;
+      align-self: end;
+      padding-inline: 12px;
+      white-space: nowrap;
+    }
     .field input {
       min-height: 44px;
       padding: 10px 12px;
@@ -67,14 +82,35 @@
     }
     .track-row {
       display: flex;
+      align-items: baseline;
       justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
       padding-block: 8px;
       border-bottom: 1px solid var(--line);
       font-size: 0.92rem;
     }
+    .track-row > :first-child {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .track-row > :last-child {
+      min-width: 0;
+      text-align: end;
+      overflow-wrap: anywhere;
+    }
+    .track-result h2,
+    .track-result small { overflow-wrap: anywhere; }
     @media (max-width: 720px) {
-      .track-form { grid-template-columns: 1fr; }
-      .status-steps { grid-template-columns: repeat(2, 1fr); }
+      .track-card { padding: 20px; }
+      .track-form { grid-template-columns: minmax(0, 1fr); }
+      .track-form .btn { min-height: 46px; }
+      .status-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .track-row { align-items: flex-start; }
+    }
+    @media (max-width: 380px) {
+      .track-card { padding: 16px; }
+      .track-result > div:first-child { flex-wrap: wrap; }
     }
   </style>
   <meta name="robots" content="noindex, nofollow, noarchive" />
@@ -90,10 +126,12 @@
       <nav class="main-nav" aria-label="التنقل الرئيسي">
         <a href="index.html">الرئيسية</a>
         <a href="shop.html">المجموعة</a>
+        <a href="quiz.html">اكتشف عطرك</a>
         <a href="track.html" class="is-current">تتبّع طلبك</a>
         <a href="about.html">قصتنا</a>
+        <a href="contact.html">تواصل معنا</a>
       </nav>
-      <a href="shop.html" class="btn btn-ghost" style="min-height: 38px; padding-inline: 14px; font-size: 0.88rem;">تصفّح العطور</a>
+      <div class="header-actions"></div>
     </div>
   </header>
 
