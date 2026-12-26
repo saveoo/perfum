@@ -273,8 +273,7 @@
     const image = escapeHTML(safeImageUrl(p.image));
     const size = selectedSizes[id] || 100;
     const price = p.prices[size];
-    const stock = Number(p.stock);
-    const outOfStock = Number.isFinite(stock) && stock <= 0;
+    const outOfStock = typeof p.stock === "number" && Number.isFinite(p.stock) && p.stock <= 0;
     const badge = escapeHTML(p.badge);
     const badgeHtml = outOfStock
       ? `<span class="product-badge" style="background:#f9ebe9; color:var(--danger);">نفد المخزون</span>`
