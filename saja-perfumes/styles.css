@@ -2026,7 +2026,7 @@ button {
 .account-trigger {
   position: relative;
   width: 100%;
-  min-height: 42px;
+  min-height: 38px;
   padding: 8px 14px;
   display: inline-flex;
   align-items: center;
@@ -2040,8 +2040,8 @@ button {
   text-decoration: none;
   font: 500 .9rem/1.2 var(--font-ui);
   white-space: nowrap;
-  transition: border-color 420ms cubic-bezier(.22,1,.36,1),
-              background-color 420ms cubic-bezier(.22,1,.36,1),
+  transition: width 420ms cubic-bezier(.22,1,.36,1), min-height 420ms cubic-bezier(.22,1,.36,1), padding 420ms cubic-bezier(.22,1,.36,1),
+              border-color 420ms cubic-bezier(.22,1,.36,1), background-color 420ms cubic-bezier(.22,1,.36,1),
               color 420ms cubic-bezier(.22,1,.36,1),
               transform 180ms ease-out;
 }
