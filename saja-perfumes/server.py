@@ -412,6 +412,7 @@ def init_db() -> None:
         _ensure_column(conn, "orders", "discount_amount", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "orders", "user_id", "INTEGER REFERENCES users(id)")
         _ensure_column(conn, "orders", "gift_message", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "orders", "is_gift", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "products", "archived", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "coupons", "expires_at", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "coupons", "usage_limit", "INTEGER NOT NULL DEFAULT 0")
@@ -429,7 +430,7 @@ def init_db() -> None:
             gift = old_notes[start + len(marker):].split(" | ", 1)[0].strip()
             if gift == "بدون رسالة مكتوبة":
                 gift = ""
-            conn.execute("UPDATE orders SET notes = ?, gift_message = ? WHERE id = ?", (prefix, gift, legacy["id"]))
+            conn.execute("UPDATE orders SET notes = ?, gift_message = ?, is_gift = 1 WHERE id = ?", (prefix, gift, legacy["id"]))
         conn.execute("INSERT INTO order_status_history (order_id, old_status, new_status, note, created_at) SELECT o.id, '', o.status, 'الحالة المسجلة قبل تفعيل سجل الحالات', o.created_at FROM orders o WHERE NOT EXISTS (SELECT 1 FROM order_status_history h WHERE h.order_id = o.id)")
         _ensure_column(conn, "reviews", "user_id", "INTEGER REFERENCES users(id)")
         _ensure_column(conn, "reviews", "order_id", "INTEGER REFERENCES orders(id)")
@@ -1233,6 +1234,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         address = str(data.get("address", "")).strip()
         notes = str(data.get("notes", "")).strip()
         gift_message = str(data.get("giftMessage", "")).strip()
+        is_gift = bool(data.get("isGift", False))
         coupon_code = str(data.get("couponCode", "")).strip().upper()
         if len(notes) > 2000 or len(gift_message) > 1000:
             return self.send_json({"error": "الملاحظات أو رسالة الهدية أطول من المسموح."}, 400)
@@ -1323,13 +1325,13 @@ class SajaHandler(BaseHTTPRequestHandler):
                 cur = conn.execute(
                     """
                     INSERT INTO orders (
-                        customer_name, phone, governorate, address, notes, gift_message,
+                        customer_name, phone, governorate, address, notes, gift_message, is_gift,
                         items_json, subtotal, discount_code, discount_amount,
                         shipping_fee, total, status, created_at, user_id
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)
                     """,
                     (
-                        name, phone, gov, address, notes, gift_message,
+                        name, phone, gov, address, notes, gift_message, 1 if is_gift else 0,
                         json.dumps(normalized_items, ensure_ascii=False),
                         subtotal, applied_code, discount_amount,
                         shipping_fee, total, utc_now(), customer["id"] if customer else None,
@@ -1582,6 +1584,7 @@ class SajaHandler(BaseHTTPRequestHandler):
             "id": row["id"], "name": row["customer_name"], "phone": row["phone"],
             "governorate": row["governorate"], "address": row["address"], "notes": row["notes"],
             "giftMessage": row["gift_message"] if "gift_message" in row.keys() else "",
+            "isGift": bool(row["is_gift"]) if "is_gift" in row.keys() else False,
             "items": items, "subtotal": row["subtotal"], "discountCode": row["discount_code"],
             "discountAmount": row["discount_amount"], "shippingFee": row["shipping_fee"],
             "total": row["total"], "status": row["status"], "createdAt": row["created_at"],
