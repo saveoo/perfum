@@ -528,7 +528,7 @@
           const statusLabels = { new: "جديد", confirmed: "مؤكد", shipped: "تم الشحن", delivered: "تم التوصيل", cancelled: "ملغي" };
           const recent = s.recentOrders || [];
           const recentHtml = recent.length ? recent.map((o) =>
-            '<div class="recent-order"><div><strong>طلب #' + Number(o.id) + ' · ' + esc(o.name) + '</strong><br><small>' + esc(statusLabels[o.status] || o.status) + ' · ' + esc(fmtDate(o.createdAt)) + '</small></div><span class="recent-order-total">' + fmt(o.total) + '</span></div>'
+            '<div class="recent-order"><div><button type="button" class="dashboard-link" data-open-order-detail="' + Number(o.id) + '">طلب #' + Number(o.id) + '</button> · <strong>' + esc(o.name) + '</strong><br><small>' + esc(statusLabels[o.status] || o.status) + ' · ' + esc(fmtDate(o.createdAt)) + '</small></div><span class="recent-order-total">' + fmt(o.total) + '</span></div>'
           ).join("") : '<div class="dashboard-empty">لا توجد طلبات حتى الآن.</div>';
 
           dashboardInsights.innerHTML =
@@ -541,6 +541,7 @@
 
           summaryUpdated.textContent = "آخر تحديث: " + new Date(s.asOf || Date.now()).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
           dashboardInsights.querySelectorAll("[data-open-orders]").forEach((button) => button.addEventListener("click", () => loadTab("orders")));
+          dashboardInsights.querySelectorAll("[data-open-order-detail]").forEach((button) => button.addEventListener("click", () => openOrderDetail(button.dataset.openOrderDetail)));
           dashboardInsights.querySelectorAll("[data-open-products]").forEach((button) => button.addEventListener("click", () => loadTab("products")));
         } catch (err) {
           if (err.message === "Unauthorized") return;
