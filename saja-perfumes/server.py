@@ -39,6 +39,7 @@ DB_PATH = BASE_DIR / "saja.db"
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT") or os.environ.get("SERVER_PORT") or "8000")
 ADMIN_PASSWORD = os.environ.get("SAJA_ADMIN_PASS", "").strip()
+ANALYTICS_ENABLED = os.environ.get("SAJA_ANALYTICS_ENABLED", "").strip().lower() in {"1", "true", "yes"}
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 TRUSTED_PROXY_IPS = tuple(ip.strip() for ip in os.environ.get("SAJA_TRUSTED_PROXY_IPS", "").split(",") if ip.strip())
@@ -451,6 +452,20 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS admin_audit_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER, actor_name TEXT NOT NULL,
                 actor_role TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS analytics_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, visitor_hash TEXT NOT NULL, path TEXT NOT NULL,
+                event_type TEXT NOT NULL, created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_analytics_events_created ON analytics_events(created_at)
+            ;
+            CREATE INDEX IF NOT EXISTS idx_analytics_events_visitor ON analytics_events(visitor_hash, created_at)
+            ;
+            CREATE TABLE IF NOT EXISTS analytics_daily (
+                cairo_date TEXT PRIMARY KEY, page_views INTEGER NOT NULL DEFAULT 0, browsers INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS analytics_meta (
+                id INTEGER PRIMARY KEY CHECK (id = 1), start_date TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS admin_totp_settings (
                 id INTEGER PRIMARY KEY CHECK (id = 1), secret TEXT NOT NULL DEFAULT '',
@@ -1618,6 +1633,58 @@ class SajaHandler(BaseHTTPRequestHandler):
         self.record_auth_event("admin_login_success")
         self.send_json({"token": token, "expiresAt": expires_at, "actor": {"name": actor_name, "role": actor_role}})
 
+    def handle_analytics_event(self) -> None:
+        if not ANALYTICS_ENABLED: return self.send_json({"error": "القياس غير مفعّل."}, 404)
+        if self.headers.get("Authorization") or self.headers.get("Cookie"): return self.send_json({"ok": True}, 204)
+        agent = self.headers.get("User-Agent", "").lower()
+        if any(marker in agent for marker in ("bot", "crawler", "spider", "slurp", "headless", "preview")): return self.send_json({"ok": True}, 204)
+        try: data = self.read_json(max_bytes=3000)
+        except (ValueError, json.JSONDecodeError) as exc: return self.send_json({"error": str(exc)}, 400)
+        visitor_id = str(data.get("visitorId", ""))
+        path = str(data.get("path", ""))
+        event_type = str(data.get("type", "pageview"))
+        if not re.fullmatch(r"[0-9a-fA-F-]{36}", visitor_id): return self.send_json({"error": "معرّف المتصفح غير صالح."}, 400)
+        if not path.startswith("/") or "?" in path or "#" in path or len(path) > 200 or path.startswith(("/api/", "/admin", "/.")): return self.send_json({"ok": True}, 204)
+        if event_type not in {"pageview", "heartbeat"}: return self.send_json({"error": "نوع الحدث غير صالح."}, 400)
+        visitor_hash = hashlib.sha256(visitor_id.encode("utf-8")).hexdigest()
+        now = utc_now()
+        with get_conn() as conn:
+            conn.execute("INSERT OR IGNORE INTO analytics_meta (id, start_date) VALUES (1, ?)", (datetime.now(CAIRO_TZ).date().isoformat(),))
+            conn.execute("INSERT INTO analytics_events (visitor_hash, path, event_type, created_at) VALUES (?, ?, ?, ?)", (visitor_hash, path, event_type, now))
+        return self.send_json({"ok": True}, 202)
+
+    def handle_admin_analytics(self) -> None:
+        if not ANALYTICS_ENABLED: return self.send_json({"enabled": False, "startDate": None, "onlineBrowsers": 0, "daily": []})
+        today = datetime.now(CAIRO_TZ).date()
+        cutoff_date = today - timedelta(days=90)
+        cutoff_utc = datetime.combine(cutoff_date, datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc).isoformat(timespec="seconds")
+        with get_conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            old = conn.execute("SELECT visitor_hash, event_type, created_at FROM analytics_events WHERE created_at < ?", (cutoff_utc,)).fetchall()
+            buckets = {}
+            for event in old:
+                day = datetime.fromisoformat(event["created_at"]).astimezone(CAIRO_TZ).date().isoformat()
+                bucket = buckets.setdefault(day, {"views": 0, "visitors": set()})
+                if event["event_type"] == "pageview": bucket["views"] += 1; bucket["visitors"].add(event["visitor_hash"])
+            for day, bucket in buckets.items():
+                conn.execute("INSERT INTO analytics_daily (cairo_date, page_views, browsers) VALUES (?, ?, ?) ON CONFLICT(cairo_date) DO UPDATE SET page_views = page_views + excluded.page_views, browsers = browsers + excluded.browsers", (day, bucket["views"], len(bucket["visitors"])))
+            if old: conn.execute("DELETE FROM analytics_events WHERE created_at < ?", (cutoff_utc,))
+            start = conn.execute("SELECT start_date FROM analytics_meta WHERE id = 1").fetchone()
+            online_cutoff = (datetime.now(timezone.utc) - timedelta(seconds=90)).isoformat(timespec="seconds")
+            online = conn.execute("SELECT COUNT(DISTINCT visitor_hash) FROM analytics_events WHERE event_type = 'heartbeat' AND created_at >= ?", (online_cutoff,)).fetchone()[0]
+            from_date = (today - timedelta(days=29)).isoformat()
+            daily_rows = conn.execute("SELECT cairo_date, page_views, browsers FROM analytics_daily WHERE cairo_date >= ? ORDER BY cairo_date", (from_date,)).fetchall()
+            recent = conn.execute("SELECT visitor_hash, event_type, created_at FROM analytics_events WHERE created_at >= ?", (datetime.combine(today - timedelta(days=29), datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc).isoformat(timespec="seconds"),)).fetchall()
+        daily = {row["cairo_date"]: {"date": row["cairo_date"], "views": int(row["page_views"]), "browsers": int(row["browsers"])} for row in daily_rows}
+        for event in recent:
+            if event["event_type"] != "pageview": continue
+            day = datetime.fromisoformat(event["created_at"]).astimezone(CAIRO_TZ).date().isoformat()
+            bucket = daily.setdefault(day, {"date": day, "views": 0, "browsers": 0, "_visitors": set()})
+            bucket["views"] += 1
+            bucket.setdefault("_visitors", set()).add(event["visitor_hash"])
+        for bucket in daily.values():
+            if "_visitors" in bucket: bucket["browsers"] += len(bucket.pop("_visitors"))
+        self.send_json({"enabled": True, "startDate": start["start_date"] if start else None, "onlineBrowsers": int(online), "daily": [daily[key] for key in sorted(daily)]})
     def handle_admin_staff_list(self) -> None:
         with get_conn() as conn:
             rows = conn.execute("SELECT id, username, display_name, role, totp_enabled, active, created_at FROM admin_users ORDER BY id DESC").fetchall()
