@@ -30,7 +30,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check admin JavaScript syntax
+      - name: Check storefront JavaScript syntax
+        run: |
+          for file in ./*.js; do
+            [ -f "$file" ] && node --check "$file"
+          done
+      - name: Check admin inline JavaScript syntax
         run: |
           python -c "from pathlib import Path; import re; html=Path('admin.html').read_text(encoding='utf-8'); scripts=re.findall(r'<script>(.*?)</script>', html, re.S); assert scripts, 'No inline admin script found'; Path('/tmp/admin-inline.js').write_text('\\n'.join(scripts), encoding='utf-8')"
           node --check /tmp/admin-inline.js

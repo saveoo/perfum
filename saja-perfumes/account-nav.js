@@ -13,6 +13,53 @@
     if (!actions) { actions = document.createElement("div"); actions.className = "header-actions"; headerInner.appendChild(actions); }
     return actions;
   }
+  function ensureMobileNavigation(header, nav, actions) {
+    if (!header || !nav || !actions) return;
+    let button = header.querySelector(".mobile-menu-btn");
+    let panel = header.querySelector(".mobile-nav-panel");
+
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "mobile-menu-btn";
+      button.setAttribute("aria-label", "فتح القائمة");
+      button.setAttribute("aria-expanded", "false");
+      button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>';
+      actions.appendChild(button);
+    }
+
+    if (!panel) {
+      panel = document.createElement("nav");
+      panel.className = "mobile-nav-panel";
+      panel.setAttribute("aria-label", "قائمة الموبايل");
+      panel.innerHTML = nav.innerHTML;
+      header.appendChild(panel);
+    }
+
+    if (!panel.id) panel.id = "saja-mobile-navigation";
+    button.setAttribute("aria-controls", panel.id);
+    if (button.dataset.menuBound === "true") return;
+    button.dataset.menuBound = "true";
+
+    const close = () => {
+      panel.classList.remove("is-open");
+      button.setAttribute("aria-expanded", "false");
+      button.setAttribute("aria-label", "فتح القائمة");
+    };
+    button.addEventListener("click", () => {
+      const open = !panel.classList.contains("is-open");
+      panel.classList.toggle("is-open", open);
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-label", open ? "إغلاق القائمة" : "فتح القائمة");
+    });
+    panel.addEventListener("click", (event) => {
+      if (event.target.closest("a")) close();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") close();
+    });
+  }
+
   function createAccountControl(actions) {
     let slot = actions.querySelector(".account-action-slot");
     if (!slot) {
@@ -45,7 +92,11 @@
   }
   function init() {
     injectAccountStyles();
-    document.querySelectorAll(".site-header .header-inner").forEach(header => createAccountControl(ensureActions(header)));
+    document.querySelectorAll(".site-header .header-inner").forEach(headerInner => {
+      const actions = ensureActions(headerInner);
+      createAccountControl(actions);
+      ensureMobileNavigation(headerInner.closest(".site-header"), headerInner.querySelector(".main-nav"), actions);
+    });
     refresh().catch(() => document.querySelectorAll(".account-action-slot").forEach(slot => setState(slot, null)));
     window.addEventListener("saja:auth-change", event => {
       if (event.detail && Object.prototype.hasOwnProperty.call(event.detail,"user")) { refreshVersion++; document.querySelectorAll(".account-action-slot").forEach(slot => setState(slot,event.detail.user)); }

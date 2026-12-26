@@ -1801,8 +1801,11 @@ button {
 .cart-drawer[hidden] { display: none; }
 
 @media (max-width: 640px) {
-  .header-inner { height: auto; flex-wrap: wrap; gap: 0 12px; padding-top: 12px; }
-  .main-nav { display: flex; order: 3; width: 100%; justify-content: center; gap: 32px; }
+  .header-inner { height: 68px; flex-wrap: nowrap; gap: 8px; padding-block: 0; }
+  .main-nav { display: none !important; }
+  .header-actions { display: inline-flex; align-items: center; gap: 8px; }
+  .mobile-menu-btn { flex: 0 0 38px; }
+  .mobile-nav-panel { padding-inline: 20px; }
   .main-nav a { padding-block: 10px; }
 }
 
@@ -2179,5 +2182,180 @@ button {
   .account-trigger, .account-trigger *, .account-auth-panel, .account-auth-panel .account-tab {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+
+/* ==========================================================================
+   Cinematic fragrance motion — progressive enhancement
+   ========================================================================== */
+.hero-media {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero-media::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 7% -8% 14% 8%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 55% 45%, rgba(203, 176, 130, .22), rgba(203, 176, 130, 0) 68%);
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+.hero-frame {
+  position: relative;
+  isolation: isolate;
+  animation: bottleReveal 1050ms cubic-bezier(.22, 1, .36, 1) 120ms both;
+}
+
+.hero-frame img {
+  transform: scale(1.065);
+  animation: bottleSettle 1500ms cubic-bezier(.22, 1, .36, 1) 120ms both;
+}
+
+.hero-frame::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: -8% auto -8% -55%;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 0%, rgba(255,255,255,0) 28%, rgba(255,255,255,.28) 50%, rgba(255,255,255,0) 72%, transparent 100%);
+  transform: skewX(-14deg) translateX(-160%);
+  animation: glassLightSweep 1700ms cubic-bezier(.2, .7, .2, 1) 950ms both;
+}
+
+.hero-scent-ribbons {
+  position: absolute;
+  z-index: 2;
+  inset: 2% -7% auto auto;
+  width: min(112%, 560px);
+  height: 86%;
+  overflow: visible;
+  pointer-events: none;
+  opacity: .8;
+}
+
+.scent-ribbon {
+  fill: none;
+  stroke: rgba(138, 106, 59, .48);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  stroke-dasharray: 3 11;
+  animation: scentRibbonFlow 26s linear infinite;
+}
+
+.scent-ribbon-two {
+  stroke: rgba(203, 176, 130, .62);
+  stroke-width: 1;
+  animation-duration: 34s;
+  animation-direction: reverse;
+}
+
+.scent-ribbon-three {
+  stroke: rgba(138, 106, 59, .28);
+  stroke-width: .85;
+  animation-duration: 42s;
+}
+
+@keyframes bottleReveal {
+  from { clip-path: inset(0 0 100% 0 round 10px); opacity: .55; }
+  to { clip-path: inset(0 0 0 0 round 10px); opacity: 1; }
+}
+
+@keyframes bottleSettle {
+  from { transform: scale(1.065); }
+  to { transform: scale(1); }
+}
+
+@keyframes glassLightSweep {
+  0% { transform: skewX(-14deg) translateX(-160%); opacity: 0; }
+  18% { opacity: .85; }
+  100% { transform: skewX(-14deg) translateX(520%); opacity: 0; }
+}
+
+@keyframes scentRibbonFlow {
+  from { stroke-dashoffset: 0; transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(8px, -9px, 0); }
+  to { stroke-dashoffset: -280; transform: translate3d(0, 0, 0); }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .product-card {
+    transition: transform 420ms cubic-bezier(.22, 1, .36, 1), box-shadow 420ms cubic-bezier(.22, 1, .36, 1), border-color 420ms ease;
+  }
+  .product-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(138, 106, 59, .22);
+    box-shadow: 0 18px 42px rgba(28, 26, 23, .10);
+  }
+  .product-image-link img {
+    transition: transform 650ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .product-card:hover .product-image-link img {
+    transform: scale(1.045);
+  }
+}
+
+.pdp-main-frame {
+  isolation: isolate;
+}
+.pdp-main-frame img {
+  transition: transform 850ms cubic-bezier(.22, 1, .36, 1);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pdp-main-frame:hover img { transform: scale(1.025); }
+}
+
+.pdp-notes-list > div {
+  animation: noteLayerIn 650ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.pdp-notes-list > div:nth-child(2) { animation-delay: 100ms; }
+.pdp-notes-list > div:nth-child(3) { animation-delay: 200ms; }
+
+@keyframes noteLayerIn {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root) {
+  animation: pageFadeOut 150ms ease both;
+}
+::view-transition-new(root) {
+  animation: pageFadeIn 260ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes pageFadeOut { to { opacity: .86; } }
+@keyframes pageFadeIn { from { opacity: .88; } to { opacity: 1; } }
+
+@media (max-width: 780px) {
+  .header-inner { gap: 8px; }
+  .site-header .header-actions > a[href="shop.html"] { display: none; }
+  .hero-scent-ribbons { inset-inline-end: -10%; width: 118%; opacity: .58; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-frame,
+  .hero-frame img,
+  .hero-frame::after,
+  .scent-ribbon,
+  .pdp-notes-list > div,
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+  .hero-frame { clip-path: none; opacity: 1; }
+  .hero-frame img { transform: none; }
+  .product-card,
+  .product-image-link img,
+  .pdp-main-frame img {
+    transition: none !important;
+    transform: none !important;
   }
 }
