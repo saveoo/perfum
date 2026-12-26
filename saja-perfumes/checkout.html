@@ -47,6 +47,7 @@
         <a href="track.html">تتبّع طلبك</a>
         <a href="about.html">قصتنا</a>
       </nav>
+      <a href="account.html" class="btn btn-ghost" style="min-height: 38px; padding-inline: 14px; font-size: 0.88rem;">حسابي</a>
       <a href="shop.html" class="btn btn-ghost" style="min-height: 38px; padding-inline: 14px; font-size: 0.88rem;">رجوع للمتجر</a>
     </div>
   </header>
@@ -109,6 +110,19 @@
           root.innerHTML = `<div class="panel confirm-box"><h2>السلة فارغة حالياً</h2><p>أضف عطورك المفضلة من المجموعة قبل إتمام الطلب.</p><a href="shop.html" class="btn btn-primary">تصفّح المجموعة</a></div>`;
           return;
         }
+
+        const authRes = await fetch("/api/auth/me");
+        const authData = await authRes.json();
+        if (!authData.user) {
+          root.innerHTML = `
+            <div class="panel confirm-box">
+              <h2>أنشئ حسابك أولاً</h2>
+              <p>لإتمام الطلب وحفظه في سجل مشترياتك، سجّل الدخول أو أنشئ حساباً مجانياً. ستتمكن بعد استلام العطر من إضافة تقييم موثّق.</p>
+              <a href="account.html?next=checkout.html" class="btn btn-primary">تسجيل الدخول أو إنشاء حساب</a>
+            </div>`;
+          return;
+        }
+        const customer = authData.user;
 
         const res = await fetch("/api/products");
         const data = await res.json();
@@ -188,6 +202,9 @@
         });
 
         const form = document.getElementById("order-form");
+        form.name.value = customer.name;
+        form.name.readOnly = true;
+        form.name.title = "الاسم مرتبط بحسابك";
         const giftToggle = document.getElementById("gift-toggle");
         const giftWrap = document.getElementById("gift-msg-wrap");
         if (giftToggle && giftWrap) {
