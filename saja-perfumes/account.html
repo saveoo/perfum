@@ -167,6 +167,14 @@
                 <span class="account-note">سجل مشترياتك من سَجَى</span>
               </div>
               <div id="account-orders"><p class="account-note">جارٍ تحميل الطلبات...</p></div>
+            </section>
+            <section class="account-panel">
+              <div class="account-orders-heading">
+                <h2>أمان الحساب</h2>
+                <span class="account-note">آخر أنشطة الدخول إلى حسابك</span>
+              </div>
+              <p class="account-note">نعرض هنا عنوان IP والجهاز المستخدم في عمليات الدخول الناجحة والخروج. نحتفظ بالسجلات الأمنية لمدة تصل إلى 180 يوماً.</p>
+              <div id="account-security-events"><p class="account-note">جارٍ تحميل سجل الأمان...</p></div>
             </section>`;
           root.querySelector("#logout-btn").addEventListener("click", async (event) => {
             const button = event.currentTarget;
@@ -201,6 +209,19 @@
               <div class="account-order-head"><span class="account-note">${new Date(order.createdAt).toLocaleDateString("ar-EG")}</span><strong class="account-order-total">${money(order.total)}</strong></div>
             </article>
           `).join("");
+
+          const securityData = await api("/api/account/security-events");
+          const securityList = root.querySelector("#account-security-events");
+          securityList.innerHTML = securityData.events.length ? securityData.events.map((event) => `
+            <article class="account-order">
+              <div class="account-order-head">
+                <strong>${escapeHtml(event.event)}</strong>
+                <span class="account-note">${escapeHtml(String(event.createdAt || "").replace("T", " ").replace("Z", ""))}</span>
+              </div>
+              <div class="account-order-items" style="direction:ltr;text-align:right;">IP: ${escapeHtml(event.ip)}</div>
+              <div class="account-order-items">${escapeHtml(event.device || "معلومات الجهاز غير متاحة")}</div>
+            </article>
+          `).join("") : '<p class="account-note">لا توجد أنشطة دخول مسجلة بعد.</p>';
         } catch (error) {
           root.innerHTML = '<section class="account-panel"><p class="form-feedback is-error" role="alert">' + escapeHtml(error.message) + '</p></section>';
         }
