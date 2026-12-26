@@ -1,3 +1,6 @@
+import base64
+import hashlib
+import hmac
 import json
 import sqlite3
 import tempfile
@@ -123,3 +126,54 @@ class AdminApiLogicTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AdminSecurityTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.temp_dir.name) / "admin-security-fakes.db"
+        self.db_patch = patch.object(server, "DB_PATH", self.db_path)
+        self.db_patch.start()
+        server.init_db()
+
+    def tearDown(self):
+        self.db_patch.stop()
+        self.temp_dir.cleanup()
+
+    def test_staff_schema_is_created_without_touching_customer_tables(self):
+        with server.get_conn() as conn:
+            tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertIn("admin_users", tables)
+            self.assertIn("admin_audit_log", tables)
+            self.assertIn("admin_totp_settings", tables)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(admin_sessions)")}
+            self.assertTrue({"actor_user_id", "actor_name", "actor_role"}.issubset(columns))
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
+
+    def test_totp_accepts_current_code_and_rejects_invalid_code(self):
+        secret = server.generate_totp_secret()
+        now = 1_800_000_000
+        key = base64.b32decode(secret + "=" * ((8 - len(secret) % 8) % 8))
+        counter = now // 30
+        digest = hmac.new(key, counter.to_bytes(8, "big"), hashlib.sha1).digest()
+        offset = digest[-1] & 0x0F
+        value = (int.from_bytes(digest[offset:offset + 4], "big") & 0x7FFFFFFF) % 1_000_000
+        code = f"{value:06d}"
+        self.assertTrue(server.verify_totp(secret, code, now=now))
+        self.assertFalse(server.verify_totp(secret, "000000", now=now))
+        self.assertFalse(server.verify_totp(secret, "12x456", now=now))
+
+    def test_staff_password_hash_and_role_permissions(self):
+        encoded = server.admin_password_hash("a-long-test-password")
+        self.assertTrue(server.verify_customer_password("a-long-test-password", encoded))
+        self.assertFalse(server.verify_customer_password("wrong-password", encoded))
+        self.assertTrue(server.admin_role_allows("orders", "orders.write"))
+        self.assertFalse(server.admin_role_allows("orders", "catalog.write"))
+        self.assertTrue(server.admin_role_allows("owner", "owner.only"))
+        self.assertFalse(server.admin_role_allows("manager", "owner.only"))
+
+    def test_admin_routes_map_to_least_privilege_permissions(self):
+        self.assertEqual(server.admin_permission_for_request("/api/admin/orders", "GET"), "orders.read")
+        self.assertEqual(server.admin_permission_for_request("/api/admin/orders/5", "PATCH"), "orders.write")
+        self.assertEqual(server.admin_permission_for_request("/api/admin/staff", "GET"), "owner.only")
+        self.assertEqual(server.admin_permission_for_request("/api/admin/reports", "GET"), "reports.read")
