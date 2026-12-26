@@ -281,13 +281,19 @@
       <form id="edit-form" class="edit-grid">
         <input type="hidden" name="id" />
         <label class="field"><span>الاسم</span><input name="name" required /></label>
+        <label class="field"><span>الفئة</span><select name="category"><option value="oud">عود وشرقي</option><option value="floral">زهري</option><option value="citrus">حمضي ومنعش</option><option value="woody">خشبي</option></select></label>
+        <label class="field"><span>العائلة العطرية</span><input name="family" /></label>
         <label class="field"><span>الشارة (مثل: جديد / محدود)</span><input name="badge" /></label>
         <label class="field"><span>سعر 50 مل</span><input name="price50" type="number" required /></label>
         <label class="field"><span>سعر 100 مل</span><input name="price100" type="number" required /></label>
         <label class="field"><span>المخزون</span><input name="stock" type="number" required /></label>
+        <label class="field"><span>الثبات</span><input name="longevity" type="number" min="0" max="100" /></label>
+        <label class="field"><span>الفوحان</span><input name="sillage" type="number" min="0" max="100" /></label>
+        <label class="field" style="flex-direction:row;align-items:center;gap:8px;"><input name="featured" type="checkbox" style="width:18px;min-height:18px;"><span>منتج مميز</span></label>
         <label class="field"><span>استبدال الصورة (اختياري)</span><input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
         <label class="field full"><span>النوتات المختصرة</span><input name="shortNotes" /></label>
         <label class="field full"><span>الوصف</span><textarea name="description" rows="2"></textarea></label>
+        <label class="field full"><span>قصة العطر</span><textarea name="story" rows="3"></textarea></label>
         <label class="field"><span>المقدمة</span><input name="topNotes" /></label>
         <label class="field"><span>القلب</span><input name="heartNotes" /></label>
         <label class="field full"><span>القاعدة</span><input name="baseNotes" /></label>
@@ -326,7 +332,7 @@
       let activeTab = "overview";
       let renderedTab = "";
       let cachedProducts = [];
-      let orderQuery = "", orderStatus = "all", orderFrom = "", orderTo = "", orderPage = 1;
+      let orderQuery = "", orderStatus = "all", orderFrom = "", orderTo = "", orderPage = 1, productQuery = "";
       let newOrderCursor = 0, newOrderCount = 0, orderAlertTimer = null;
 
       const getToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
@@ -770,9 +776,13 @@
       }
 
       async function renderProducts() {
-        const res = await fetch("/api/products");
-        cachedProducts = (await res.json()).products || [];
+        const result = await api("/api/admin/products?archived=1&q=" + encodeURIComponent(productQuery));
+        cachedProducts = result.products || [];
         tabContent.innerHTML = `
+          <form class="panel-form" id="product-search-form" style="grid-template-columns:minmax(0,1fr) auto;">
+            <label class="field"><span>بحث في المنتجات بالاسم أو الفئة</span><input name="q" value="${esc(productQuery)}" placeholder="اسم العطر أو الفئة أو المعرّف"></label>
+            <button type="submit" class="btn btn-ghost">بحث</button>
+          </form>
           <form class="panel-form" id="add-prod-form">
             <label class="field"><span>المعرّف (إنجليزي)</span><input name="id" required placeholder="musk-night" /></label>
             <label class="field"><span>اسم العطر</span><input name="name" required placeholder="مسك الليل" /></label>
@@ -795,9 +805,9 @@
                 <td>${fmt(p.prices["50"])}</td>
                 <td>${fmt(p.prices["100"])}</td>
                 <td style="font-weight:600; color:${p.stock <= 0 ? "var(--danger)" : "inherit"};">${p.stock}</td>
-                <td style="display:flex; gap:6px;">
+                <td style="display:flex; gap:6px; flex-wrap:wrap;">
                   <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem;" data-edit-prod="${esc(p.id)}">تعديل</button>
-                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-prod="${esc(p.id)}">حذف</button>
+                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem;" data-archive-prod="${esc(p.id)}" data-archived="${p.archived ? "1" : "0"}">${p.archived ? "إظهار" : "إخفاء"}</button>
                 </td>
               </tr>`).join("")}
             </tbody>
@@ -847,6 +857,12 @@
             if (!p) return;
             editForm.id.value = p.id;
             editForm.name.value = p.name;
+            editForm.category.value = p.category || "oud";
+            editForm.family.value = p.family || "";
+            editForm.story.value = p.story || "";
+            editForm.longevity.value = p.longevity ?? 80;
+            editForm.sillage.value = p.sillage ?? 70;
+            editForm.featured.checked = Boolean(p.featured);
             editForm.badge.value = p.badge || "";
             editForm.price50.value = p.prices["50"];
             editForm.price100.value = p.prices["100"];
@@ -861,13 +877,18 @@
           });
         });
 
-        tabContent.querySelectorAll("[data-del-prod]").forEach((btn) => {
+        tabContent.querySelectorAll("[data-archive-prod]").forEach((btn) => {
           btn.addEventListener("click", async () => {
-            if (!confirm("متأكد من حذف العطر؟")) return;
-            await api(`/api/admin/products/${btn.dataset.delProd}`, { method: "DELETE" });
-            loadSummary();
-            renderProducts();
+            const archived = btn.dataset.archived !== "1";
+            btn.disabled = true;
+            try { await api("/api/admin/products/" + encodeURIComponent(btn.dataset.archiveProd), { method: "PATCH", body: JSON.stringify({ archived }) }); await renderProducts(); loadSummary(); }
+            catch (err) { btn.disabled = false; alert(err.message || "تعذّر تحديث ظهور المنتج."); }
           });
+        });
+        document.getElementById("product-search-form").addEventListener("submit", (event) => {
+          event.preventDefault(); productQuery = event.currentTarget.q.value.trim(); renderProducts().catch(showInlineError);
+        });
+      });
         });
       }
 
@@ -876,7 +897,9 @@
         const f = editForm;
         try {
           const payload = {
-            name: f.name.value, badge: f.badge.value,
+            name: f.name.value, category: f.category.value, family: f.family.value, story: f.story.value,
+            badge: f.badge.value, featured: f.featured.checked,
+            longevity: Number(f.longevity.value), sillage: Number(f.sillage.value),
             price50: Number(f.price50.value), price100: Number(f.price100.value),
             stock: Number(f.stock.value), shortNotes: f.shortNotes.value,
             description: f.description.value, topNotes: f.topNotes.value,
