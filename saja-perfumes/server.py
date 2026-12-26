@@ -627,7 +627,12 @@ class SajaHandler(BaseHTTPRequestHandler):
         except ValueError:
             return "unknown"
         # Trust forwarded IP headers only from explicitly configured reverse proxies.
-        trusted_networks = [ipaddress.ip_network(cidr, strict=False) for cidr in TRUSTED_PROXY_IPS]
+        trusted_networks = []
+        for cidr in TRUSTED_PROXY_IPS:
+            try:
+                trusted_networks.append(ipaddress.ip_network(cidr, strict=False))
+            except ValueError:
+                continue
         if any(peer_ip in network for network in trusted_networks):
             forwarded_chain = self.headers.get("X-Forwarded-For", "").split(",")
             # Walk from the trusted proxy inward; ignore spoofable entries to its left.
@@ -1299,7 +1304,6 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     # ---------------- Admin API ----------------
     def handle_admin_login(self) -> None:
-        ip = self.client_ip()
         if self.admin_auth_rate_limited():
             return self.send_json(
                 {"error": "محاولات كثيرة خاطئة. انتظر 5 دقائق وحاول مرة أخرى."}, 429
