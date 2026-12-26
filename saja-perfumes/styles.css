@@ -402,6 +402,15 @@ button {
   animation-delay: var(--delay, 0ms);
 }
 
+/* Keep the small gold eyebrow fully opaque during entrance to preserve text contrast. */
+.hero-note.hero-enter {
+  animation-name: heroNoteEnter;
+}
+@keyframes heroNoteEnter {
+  from { transform: translateY(12px); }
+  to { transform: translateY(0); }
+}
+
 /* ==========================================================================
    Sections & Product Grid
    ========================================================================== */
