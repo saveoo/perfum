@@ -22,7 +22,7 @@ import sqlite3
 import threading
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -32,7 +32,7 @@ BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "saja.db"
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT") or os.environ.get("SERVER_PORT") or "8000")
-ADMIN_PASSWORD = os.environ.get("SAJA_ADMIN_PASS", "saja2026")
+ADMIN_PASSWORD = os.environ.get("SAJA_ADMIN_PASS", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 FREE_SHIPPING_THRESHOLD = 800
@@ -219,7 +219,8 @@ def init_db() -> None:
 
             CREATE TABLE IF NOT EXISTS admin_sessions (
                 token TEXT PRIMARY KEY,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS settings (
@@ -231,6 +232,8 @@ def init_db() -> None:
         # Safe migrations for pre-existing saja.db
         _ensure_column(conn, "orders", "discount_code", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "orders", "discount_amount", "INTEGER NOT NULL DEFAULT 0")
+        _ensure_column(conn, "admin_sessions", "expires_at", "TEXT NOT NULL DEFAULT ''")
+        conn.execute("DELETE FROM admin_sessions WHERE expires_at = '' OR expires_at <= ?", (utc_now(),))
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
 
@@ -368,7 +371,11 @@ class SajaHandler(BaseHTTPRequestHandler):
         if not token:
             return False
         with get_conn() as conn:
-            return conn.execute("SELECT 1 FROM admin_sessions WHERE token = ?", (token,)).fetchone() is not None
+            row = conn.execute(
+                "SELECT 1 FROM admin_sessions WHERE token = ? AND expires_at > ?",
+                (token, utc_now()),
+            ).fetchone()
+            return row is not None
 
     def require_admin(self) -> bool:
         if not self.is_admin():
@@ -436,6 +443,8 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.handle_newsletter()
         if path == "/api/admin/login":
             return self.handle_admin_login()
+        if path == "/api/admin/logout":
+            return self.handle_admin_logout()
         if path == "/api/admin/upload":
             if self.require_admin():
                 return self.handle_upload_image()
@@ -803,12 +812,26 @@ class SajaHandler(BaseHTTPRequestHandler):
         with _LOGIN_LOCK:
             _FAILED_LOGINS.pop(ip, None)
 
+        if not ADMIN_PASSWORD:
+            return self.send_json({"error": "تسجيل دخول الإدارة غير مهيأ على الخادم."}, 503)
+
         token = secrets.token_urlsafe(32)
+        now_dt = datetime.now(timezone.utc)
+        expires_at = (now_dt + timedelta(hours=12)).isoformat(timespec="seconds")
         with get_conn() as conn:
             conn.execute(
-                "INSERT INTO admin_sessions (token, created_at) VALUES (?, ?)", (token, utc_now())
+                "INSERT INTO admin_sessions (token, created_at, expires_at) VALUES (?, ?, ?)",
+                (token, utc_now(), expires_at),
             )
-        self.send_json({"token": token})
+        self.send_json({"token": token, "expiresAt": expires_at})
+
+    def handle_admin_logout(self) -> None:
+        auth = self.headers.get("Authorization", "")
+        token = auth[7:].strip() if auth.startswith("Bearer ") else ""
+        if token:
+            with get_conn() as conn:
+                conn.execute("DELETE FROM admin_sessions WHERE token = ?", (token,))
+        self.send_json({"ok": True})
 
     def handle_update_settings(self) -> None:
         try:
@@ -1180,10 +1203,14 @@ class SajaHandler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    if not ADMIN_PASSWORD:
+        raise RuntimeError("Set SAJA_ADMIN_PASS to a strong, unique password before starting the server.")
+    if len(ADMIN_PASSWORD) < 16:
+        raise RuntimeError("SAJA_ADMIN_PASS must contain at least 16 characters.")
     init_db()
     server = ThreadingHTTPServer((HOST, PORT), SajaHandler)
     print(f"Saja Perfumes server running at http://{HOST}:{PORT}")
-    print(f"Admin dashboard: http://localhost:{PORT}/admin.html  (password: {ADMIN_PASSWORD})")
+    print(f"Admin dashboard: http://localhost:{PORT}/admin.html")
     print("Default coupon: SAJA10 (10% off)")
     try:
         server.serve_forever()
