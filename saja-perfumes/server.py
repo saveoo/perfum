@@ -921,19 +921,35 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": "حالة طلب غير صالحة."}, 400)
 
         with get_conn() as conn:
-            row = conn.execute("SELECT status, items_json FROM orders WHERE id = ?", (order_id,)).fetchone()
-            if not row:
-                return self.send_json({"error": "الطلب غير موجود."}, 404)
-            old_status = row["status"]
-            items = json.loads(row["items_json"])
-            # Restore stock when cancelling; re-deduct if un-cancelling
-            if old_status != "cancelled" and new_status == "cancelled":
-                for i in items:
-                    conn.execute("UPDATE products SET stock = stock + ? WHERE id = ?", (int(i["qty"]), i["id"]))
-            elif old_status == "cancelled" and new_status != "cancelled":
-                for i in items:
-                    conn.execute("UPDATE products SET stock = MAX(0, stock - ?) WHERE id = ?", (int(i["qty"]), i["id"]))
-            conn.execute("UPDATE orders SET status = ? WHERE id = ?", (new_status, order_id))
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute("SELECT status, items_json FROM orders WHERE id = ?", (order_id,)).fetchone()
+                if not row:
+                    conn.rollback()
+                    return self.send_json({"error": "الطلب غير موجود."}, 404)
+                old_status = row["status"]
+                items = json.loads(row["items_json"])
+                # Restore stock on cancellation; reserve it again only when available.
+                if old_status != "cancelled" and new_status == "cancelled":
+                    for item in items:
+                        conn.execute(
+                            "UPDATE products SET stock = stock + ? WHERE id = ?",
+                            (int(item["qty"]), item["id"]),
+                        )
+                elif old_status == "cancelled" and new_status != "cancelled":
+                    for item in items:
+                        cur = conn.execute(
+                            "UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?",
+                            (int(item["qty"]), item["id"], int(item["qty"])),
+                        )
+                        if cur.rowcount != 1:
+                            raise ValueError("لا يمكن إعادة تفعيل الطلب: المخزون الحالي لا يكفي.")
+                conn.execute("UPDATE orders SET status = ? WHERE id = ?", (new_status, order_id))
+                conn.commit()
+            except (ValueError, sqlite3.Error) as exc:
+                conn.rollback()
+                message = str(exc) if isinstance(exc, ValueError) else "تعذّر تحديث الطلب."
+                return self.send_json({"error": message}, 409)
         self.send_json({"ok": True, "id": order_id, "status": new_status})
 
     def handle_admin_newsletter(self) -> None:
