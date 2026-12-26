@@ -4,7 +4,7 @@ Run:
     python server.py
 Environment variables:
     PORT=8000              Server port
-    SAJA_ADMIN_PASS=...    Admin dashboard password (default: saja2026)
+    SAJA_ADMIN_PASS=...    Required strong admin password (16+ characters)
     TELEGRAM_BOT_TOKEN=... Optional Telegram bot token for instant order alerts
     TELEGRAM_CHAT_ID=...   Optional Telegram chat ID for instant order alerts
 """
