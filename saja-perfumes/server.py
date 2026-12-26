@@ -796,6 +796,9 @@ class SajaHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_json(self, payload: dict | list, status: int = 200, extra_headers: dict | None = None) -> None:
+        request_path = urlparse(self.path).path
+        if status < 400 and self.command in {"POST", "PATCH", "DELETE"} and request_path.startswith("/api/admin/") and request_path not in {"/api/admin/login", "/api/admin/logout"}:
+            self.record_admin_audit(f"{self.command.lower()}_success", request_path)
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1040,8 +1043,6 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = unquote(urlparse(self.path).path)
-        if path.startswith("/api/admin/") and path not in {"/api/admin/login", "/api/admin/logout"}:
-            self.record_admin_audit("post_attempt", path)
         if path == "/api/analytics/event":
             return self.handle_analytics_event()
         if path == "/api/auth/register":
@@ -1093,8 +1094,6 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_PATCH(self) -> None:
         path = unquote(urlparse(self.path).path)
-        if path.startswith("/api/admin/") and path not in {"/api/admin/login", "/api/admin/logout"}:
-            self.record_admin_audit("patch_attempt", path)
         if re.fullmatch(r"/api/admin/staff/\d+", path):
             if self.require_admin(): return self.handle_admin_staff_update(path.rsplit("/", 1)[1])
             return
@@ -1122,8 +1121,6 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self) -> None:
         path = unquote(urlparse(self.path).path)
-        if path.startswith("/api/admin/") and path not in {"/api/admin/login", "/api/admin/logout"}:
-            self.record_admin_audit("delete_attempt", path)
         if path.startswith("/api/admin/products/"):
             if self.require_admin():
                 return self.handle_delete_product(path.split("/", 4)[4])
@@ -1732,7 +1729,6 @@ class SajaHandler(BaseHTTPRequestHandler):
                 cur = conn.execute("INSERT INTO admin_users (username, display_name, password_hash, role, totp_secret, totp_enabled, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?, ?)", (username, name, admin_password_hash(password), role, secret, now, now))
                 staff_id = cur.lastrowid
         except sqlite3.IntegrityError: return self.send_json({"error": "اسم المستخدم مستخدم بالفعل."}, 409)
-        self.record_admin_audit("staff_created", f"user_id={staff_id}; role={role}")
         self.send_json({"ok": True, "staffId": staff_id, "username": username, "totpSecret": secret, "otpauthUri": admin_totp_uri(secret, username), "instruction": "اعرض هذا السر للموظف مرة واحدة ليضيفه إلى تطبيق مصادقة. سيُفعّل الحساب عند أول دخول برمز صحيح."}, 201)
 
     def handle_admin_staff_update(self, raw_id: str) -> None:
@@ -1754,7 +1750,6 @@ class SajaHandler(BaseHTTPRequestHandler):
             cur = conn.execute("UPDATE admin_users SET " + ", ".join(updates) + " WHERE id = ?", params)
             if not cur.rowcount: return self.send_json({"error": "الموظف غير موجود."}, 404)
             conn.execute("DELETE FROM admin_sessions WHERE actor_user_id = ?", (staff_id,))
-        self.record_admin_audit("staff_updated", f"user_id={staff_id}")
         self.send_json({"ok": True})
 
     def handle_admin_audit_log(self) -> None:
@@ -1775,7 +1770,6 @@ class SajaHandler(BaseHTTPRequestHandler):
             row = conn.execute("SELECT secret FROM admin_totp_settings WHERE id = 1").fetchone()
             if not row or not verify_totp(row["secret"], str(data.get("code", ""))): return self.send_json({"error": "رمز التحقق غير صحيح."}, 400)
             conn.execute("UPDATE admin_totp_settings SET enabled = 1, updated_at = ? WHERE id = 1", (utc_now(),))
-        self.record_admin_audit("owner_two_factor_enabled")
         self.send_json({"ok": True, "enabled": True})
     def handle_admin_logout(self) -> None:
         auth = self.headers.get("Authorization", "")
