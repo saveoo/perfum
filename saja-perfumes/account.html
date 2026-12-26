@@ -21,9 +21,9 @@
         <a href="shop.html">المجموعة</a>
         <a href="track.html">تتبّع طلبك</a>
         <a href="about.html">قصتنا</a>
-        <a href="account.html" aria-current="page">حسابي</a>
+        
       </nav>
-      <a href="shop.html" class="btn btn-ghost" style="min-height:38px;padding-inline:14px;font-size:.88rem;">متابعة التسوق</a>
+      <div class="header-actions"><a href="shop.html" class="btn btn-ghost" style="min-height:38px;padding-inline:14px;font-size:.88rem;">متابعة التسوق</a></div>
     </div>
   </header>
 
@@ -84,7 +84,8 @@
 
       function showAuth(mode = "login", error = "") {
         root.innerHTML = `
-          <section class="account-panel">
+          <section class="account-panel account-auth-panel">
+            <p class="account-auth-kicker">مساحتك الخاصة في سَجَى</p>
             <h2>مرحباً بك في دار سَجَى</h2>
             <p class="account-note">أنشئ حساباً لتتمكن من متابعة طلباتك وإضافة تقييم بعد استلام العطر الذي طلبته.</p>
             <div class="account-tabs" role="tablist" aria-label="اختيار الدخول أو التسجيل">
@@ -104,7 +105,7 @@
               <button class="btn btn-primary" type="submit">إنشاء حساب مجاني</button>
             </form>
           </section>
-          <p class="account-note" style="text-align:center;margin-top:16px;">نربط الطلب بحسابك حتى لا يتمكن من تقييم العطر إلا من طلبه واستلمه.</p>`;
+          <p class="account-note account-auth-footnote">نربط الطلب بحسابك حتى لا يتمكن من تقييم العطر إلا من طلبه واستلمه.</p>`;
         root.querySelectorAll("[data-mode]").forEach((button) => button.addEventListener("click", () => showAuth(button.dataset.mode)));
         root.querySelector("#login-form").addEventListener("submit", async (event) => {
           event.preventDefault();
@@ -113,6 +114,7 @@
           button.disabled = true;
           try {
             await api("/api/auth/login", { email: form.email.value, password: form.password.value });
+            window.dispatchEvent(new Event("saja:auth-change"));
             if (next) location.replace(next); else await loadAccount();
           } catch (error) {
             root.querySelector("#account-error").textContent = error.message;
@@ -128,6 +130,7 @@
             await api("/api/auth/register", {
               name: form.elements.namedItem("name").value, email: form.elements.namedItem("email").value, password: form.elements.namedItem("password").value
             });
+            window.dispatchEvent(new Event("saja:auth-change"));
             if (next) location.replace(next); else await loadAccount();
           } catch (error) {
             root.querySelector("#account-error").textContent = error.message;
@@ -156,6 +159,7 @@
             </section>`;
           root.querySelector("#logout-btn").addEventListener("click", async () => {
             await api("/api/auth/logout", {});
+            window.dispatchEvent(new Event("saja:auth-change"));
             showAuth("login");
           });
           const orderData = await api("/api/account/orders");
@@ -182,5 +186,6 @@
       loadAccount();
     })();
   </script>
+  <script src="account-nav.js"></script>
 </body>
 </html>
