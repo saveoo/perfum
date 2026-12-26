@@ -78,7 +78,7 @@ class AdminMigrationTests(unittest.TestCase):
                     status, created_at
                 ) VALUES (
                     41, 'عميل تجريبي', '01000000000', 'الجيزة', 'عنوان اختباري',
-                    'موعد مناسب | [تغليف هدية] ألف مبروك', '[]',
+                    'موعد مناسب | [تغليف هدية] ألف مبروك | من العائلة', '[]',
                     500, 'OLD10', 50, 60, 510, 'shipped', '2026-12-26T12:00:00+00:00'
                 );
                 INSERT INTO coupons (code, percent, active, created_at)
@@ -104,7 +104,7 @@ class AdminMigrationTests(unittest.TestCase):
         self.assertIsNotNone(order)
         self.assertEqual(order["customer_name"], "عميل تجريبي")
         self.assertEqual(order["notes"], "موعد مناسب")
-        self.assertEqual(order["gift_message"], "ألف مبروك")
+        self.assertEqual(order["gift_message"], "ألف مبروك | من العائلة")
         self.assertEqual(order["is_gift"], 1)
         self.assertEqual(order["status"], "shipped")
         self.assertEqual(coupon["percent"], 10)
