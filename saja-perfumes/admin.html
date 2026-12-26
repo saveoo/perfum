@@ -40,6 +40,13 @@
     .file-picker input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
     .file-picker button { border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface); padding:8px 12px; font:inherit; cursor:pointer; }
     .file-picker-preview { max-width:100%; width:72px; height:72px; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+    .product-add-panel { border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); padding:14px 18px; }
+    .product-add-panel summary { cursor:pointer; color:var(--accent); font-weight:700; }
+    .product-add-panel[open] { padding-bottom:18px; }
+    #tab-content:has(#add-prod-form) { display:flex; flex-direction:column; gap:16px; }
+    #tab-content:has(#add-prod-form) .product-list-panel { order:1; }
+    #tab-content:has(#add-prod-form) .product-add-panel { order:2; }
+
     .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.9rem; }
     th, td { padding: 12px 14px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -313,6 +320,39 @@
         return uploaded.path;
       }
 
+      function enhanceFilePickers(root) {
+        root.querySelectorAll('input[type="file"]').forEach((input) => {
+          if (input.dataset.fileEnhanced) return;
+          input.dataset.fileEnhanced = "1";
+          const wrap = document.createElement("span");
+          wrap.className = "file-picker";
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "اختيار ملف";
+          const name = document.createElement("span");
+          name.className = "file-picker-name";
+          name.textContent = "لم يتم اختيار ملف";
+          const preview = document.createElement("img");
+          preview.className = "file-picker-preview";
+          preview.alt = "معاينة الملف المختار";
+          preview.hidden = true;
+          input.parentNode.insertBefore(wrap, input);
+          wrap.append(button, name, input, preview);
+          button.addEventListener("click", () => input.click());
+          input.addEventListener("change", () => {
+            const file = input.files && input.files[0];
+            name.textContent = file ? file.name : "لم يتم اختيار ملف";
+            preview.hidden = true;
+            preview.removeAttribute("src");
+            if (file && file.type.startsWith("image/")) {
+              const reader = new FileReader();
+              reader.onload = () => { preview.src = reader.result; preview.hidden = false; };
+              reader.readAsDataURL(file);
+            }
+          });
+        });
+      }
+
       function showLogin() { loginView.hidden = false; dashView.hidden = true; logoutBtn.hidden = true; }
       function showDash() {
         loginView.hidden = true; dashView.hidden = false; logoutBtn.hidden = false;
@@ -575,7 +615,18 @@
             </tbody>
           </table></div>`;
 
-        document.getElementById("add-prod-form").addEventListener("submit", async (e) => {
+        const addProductForm = document.getElementById("add-prod-form");
+        const addProductDetails = document.createElement("details");
+        addProductDetails.className = "product-add-panel";
+        const addProductSummary = document.createElement("summary");
+        addProductSummary.textContent = "+ إضافة عطر جديد";
+        addProductDetails.append(addProductSummary);
+        addProductForm.parentNode.insertBefore(addProductDetails, addProductForm);
+        addProductDetails.append(addProductForm);
+        const productTable = tabContent.querySelector(".table-wrap");
+        if (productTable) productTable.classList.add("product-list-panel");
+        enhanceFilePickers(tabContent);
+        addProductForm.addEventListener("submit", async (e) => {
           e.preventDefault();
           const f = e.target;
           const btn = f.querySelector('button[type="submit"]');
@@ -652,6 +703,7 @@
           if (err.message !== "Unauthorized") alert(err.message);
         }
       });
+      enhanceFilePickers(editForm);
       document.getElementById("edit-close").addEventListener("click", () => (editBackdrop.hidden = true));
       document.getElementById("edit-cancel").addEventListener("click", () => (editBackdrop.hidden = true));
 
