@@ -337,6 +337,124 @@ def notify_telegram(order_id: int, name: str, phone: str, gov: str, total: int, 
     threading.Thread(target=_send, daemon=True).start()
 
 
+
+LOW_STOCK_THRESHOLD = 5
+
+
+def build_dashboard_summary(conn: sqlite3.Connection, now: datetime | None = None) -> dict:
+    """Build consistent, UTC-based store metrics for the admin overview."""
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    today = current.astimezone(timezone.utc).date()
+    chart_start = today - timedelta(days=13)
+    product_start = today - timedelta(days=29)
+
+    def day_start(day) -> str:
+        return datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc).isoformat(timespec="seconds")
+
+    days = [(chart_start + timedelta(days=i)).isoformat() for i in range(14)]
+    daily = {day: {"date": day, "revenue": 0, "orders": 0} for day in days}
+    totals = conn.execute(
+        """
+        SELECT COUNT(*) AS orders_count,
+               COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END), 0) AS revenue,
+               SUM(CASE WHEN status != 'cancelled' THEN 1 ELSE 0 END) AS active_orders,
+               SUM(CASE WHEN status IN ('new', 'confirmed') THEN 1 ELSE 0 END) AS pending_orders
+        FROM orders
+        """
+    ).fetchone()
+
+    product_totals: dict[str, dict] = {}
+    rows = conn.execute(
+        "SELECT created_at, total, status, items_json FROM orders WHERE created_at >= ? ORDER BY created_at ASC",
+        (day_start(product_start),),
+    ).fetchall()
+    for row in rows:
+        if row["status"] == "cancelled":
+            continue
+        created_day = str(row["created_at"] or "")[:10]
+        if created_day in daily:
+            daily[created_day]["revenue"] += int(row["total"] or 0)
+            daily[created_day]["orders"] += 1
+        try:
+            items = json.loads(row["items_json"] or "[]")
+        except (TypeError, json.JSONDecodeError):
+            items = []
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            product_id = str(item.get("id", "")).strip()
+            if not product_id:
+                continue
+            try:
+                quantity = int(item.get("qty", 0))
+                line_revenue = int(item.get("lineTotal", int(item.get("unitPrice", 0)) * quantity))
+            except (TypeError, ValueError):
+                continue
+            if quantity <= 0 or line_revenue < 0:
+                continue
+            entry = product_totals.setdefault(
+                product_id,
+                {"id": product_id, "name": str(item.get("name") or product_id), "quantity": 0, "revenue": 0},
+            )
+            entry["quantity"] += quantity
+            entry["revenue"] += line_revenue
+
+    previous_days = [daily[day] for day in days[:7]]
+    current_days = [daily[day] for day in days[7:]]
+    previous_revenue = sum(day["revenue"] for day in previous_days)
+    weekly_revenue = sum(day["revenue"] for day in current_days)
+    weekly_orders = sum(day["orders"] for day in current_days)
+    revenue_delta = round((weekly_revenue - previous_revenue) * 100 / previous_revenue, 1) if previous_revenue >= 5 else None
+
+    products_count = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+    low_stock_rows = conn.execute(
+        "SELECT id, name, stock FROM products WHERE stock <= ? ORDER BY stock ASC, name ASC LIMIT 8",
+        (LOW_STOCK_THRESHOLD,),
+    ).fetchall()
+    messages_count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+    newsletter_count = conn.execute("SELECT COUNT(*) FROM newsletter").fetchone()[0]
+    recent_rows = conn.execute(
+        "SELECT id, customer_name, total, status, created_at FROM orders ORDER BY id DESC LIMIT 6"
+    ).fetchall()
+
+    active_orders = int(totals["active_orders"] or 0)
+    lifetime_revenue = int(totals["revenue"] or 0)
+    return {
+        "ordersCount": int(totals["orders_count"] or 0),
+        "activeOrdersCount": active_orders,
+        "revenue": lifetime_revenue,
+        "averageOrderValue": round(lifetime_revenue / active_orders) if active_orders else 0,
+        "productsCount": int(products_count),
+        "newsletterCount": int(newsletter_count),
+        "messagesCount": int(messages_count),
+        "pendingOrdersCount": int(totals["pending_orders"] or 0),
+        "lowStockCount": len(low_stock_rows),
+        "lowStockThreshold": LOW_STOCK_THRESHOLD,
+        "weeklyRevenue": weekly_revenue,
+        "previousWeekRevenue": previous_revenue,
+        "revenueChangePercent": revenue_delta,
+        "weeklyOrders": weekly_orders,
+        "weeklyAverageOrderValue": round(weekly_revenue / weekly_orders) if weekly_orders else 0,
+        "dailySales": current_days,
+        "previousDailySales": previous_days,
+        "topProducts": sorted(product_totals.values(), key=lambda p: (p["quantity"], p["revenue"]), reverse=True)[:5],
+        "lowStockProducts": [
+            {"id": row["id"], "name": row["name"], "stock": int(row["stock"])}
+            for row in low_stock_rows
+        ],
+        "recentOrders": [
+            {"id": row["id"], "name": row["customer_name"], "total": int(row["total"] or 0),
+             "status": row["status"], "createdAt": row["created_at"]}
+            for row in recent_rows
+        ],
+        "asOf": current.astimezone(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
 class SajaHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         print(f"[{self.log_date_time_string()}] {format % args}")
@@ -871,22 +989,8 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def handle_admin_summary(self) -> None:
         with get_conn() as conn:
-            orders_count = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
-            revenue = conn.execute(
-                "SELECT COALESCE(SUM(total), 0) FROM orders WHERE status != 'cancelled'"
-            ).fetchone()[0]
-            products_count = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
-            newsletter_count = conn.execute("SELECT COUNT(*) FROM newsletter").fetchone()[0]
-            messages_count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
-        self.send_json(
-            {
-                "ordersCount": orders_count,
-                "revenue": revenue,
-                "productsCount": products_count,
-                "newsletterCount": newsletter_count,
-                "messagesCount": messages_count,
-            }
-        )
+            summary = build_dashboard_summary(conn)
+        self.send_json(summary)
 
     def handle_admin_orders(self) -> None:
         with get_conn() as conn:
