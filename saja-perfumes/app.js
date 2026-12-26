@@ -1230,14 +1230,7 @@
     render();
   }
 
-  document.querySelectorAll(".main-nav").forEach((nav) => {
-    if (!nav.querySelector('a[href="account.html"]')) {
-      const accountLink = document.createElement("a");
-      accountLink.href = "account.html";
-      accountLink.textContent = "حسابي";
-      nav.appendChild(accountLink);
-    }
-  });
+  // Account access is rendered once by account-nav.js in the header actions.
 
   // Boot (sync live catalog and site settings from backend API if running)
   async function boot() {
