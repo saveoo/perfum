@@ -850,7 +850,7 @@ class SajaHandler(BaseHTTPRequestHandler):
             if self.require_admin():
                 return self.handle_admin_order_alerts(qs)
             return
-        if re.match(r"^/api/admin/orders/\\d+$", path):
+        if re.match(r"^/api/admin/orders/\d+$", path):
             if self.require_admin():
                 return self.handle_admin_order_detail(path.rsplit("/", 1)[1])
             return
@@ -917,7 +917,7 @@ class SajaHandler(BaseHTTPRequestHandler):
             if self.require_admin():
                 return self.handle_create_coupon()
             return
-        if re.match(r"^/api/admin/orders/\\d+/notes$", path):
+        if re.match(r"^/api/admin/orders/\d+/notes$", path):
             if self.require_admin():
                 return self.handle_add_order_note(path.split("/")[4])
             return
