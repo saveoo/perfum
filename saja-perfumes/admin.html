@@ -93,6 +93,49 @@
     @media (max-width:760px) { .dashboard-insights { grid-template-columns:1fr; } .dashboard-head { align-items:flex-start; flex-direction:column; } .dashboard-tools { width:100%; justify-content:space-between; } }
     @media (max-width:520px) { .kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .kpi-card { padding:13px; } .kpi-card strong { font-size:1.15rem; } .dashboard-panel { padding:15px; } .sales-axis { font-size:.62rem; } }
 
+
+    /* Admin dashboard polish: quiet feedback, not decorative motion */
+    .kpi-card, .dashboard-panel, .table-wrap, .admin-tabs .filter-tab {
+      transition: transform 220ms cubic-bezier(.22,1,.36,1), box-shadow 220ms ease, border-color 220ms ease, background-color 180ms ease;
+    }
+    @media (hover:hover) and (prefers-reduced-motion:no-preference) {
+      .kpi-card:hover { transform: translateY(-2px); border-color: rgba(138,106,59,.28); box-shadow: 0 12px 28px rgba(28,26,23,.08); }
+      .dashboard-panel:hover { box-shadow: 0 12px 28px rgba(28,26,23,.07); }
+      .table-wrap tbody tr:hover td { background: rgba(235,228,216,.24); }
+    }
+    .admin-tabs .filter-tab:focus-visible,
+    .dashboard-tools button:focus-visible,
+    .table-wrap button:focus-visible,
+    .table-wrap a:focus-visible,
+    .login-card button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    #dashboard-view:not([hidden]) .kpi-card {
+      animation: adminKpiIn 460ms cubic-bezier(.22,1,.36,1) both;
+    }
+    #dashboard-view:not([hidden]) .kpi-card:nth-child(2) { animation-delay: 45ms; }
+    #dashboard-view:not([hidden]) .kpi-card:nth-child(3) { animation-delay: 90ms; }
+    #dashboard-view:not([hidden]) .kpi-card:nth-child(4) { animation-delay: 135ms; }
+    #dashboard-view:not([hidden]) .kpi-card:nth-child(5) { animation-delay: 180ms; }
+    #dashboard-view:not([hidden]) .dashboard-panel {
+      animation: adminPanelIn 520ms cubic-bezier(.22,1,.36,1) both;
+    }
+    @keyframes adminKpiIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes adminPanelIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .kpi-card, .dashboard-panel, .table-wrap, .admin-tabs .filter-tab {
+        transition: none !important;
+        animation: none !important;
+        transform: none !important;
+      }
+    }
   </style>
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%231c1a17%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2736%27 text-anchor=%27middle%27 fill=%27%23f6f5f1%27 font-family=%27serif%27%3E%D8%B3%3C/text%3E%3C/svg%3E" />
