@@ -760,54 +760,188 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": "العطر غير موجود."}, 404)
         self.send_json({"product": row_to_product(row)})
 
+    def delivered_order_for_product(self, conn: sqlite3.Connection, user_id: int, product_id: str):
+        rows = conn.execute(
+            "SELECT id, items_json FROM orders WHERE user_id = ? AND status = 'delivered' ORDER BY id DESC",
+            (user_id,),
+        ).fetchall()
+        for order in rows:
+            try:
+                items = json.loads(order["items_json"] or "[]")
+            except (TypeError, json.JSONDecodeError):
+                continue
+            if any(isinstance(item, dict) and str(item.get("id", "")) == product_id for item in items):
+                return order["id"]
+        return None
+
     def handle_list_reviews(self, product_id: str) -> None:
         with get_conn() as conn:
+            user = self.current_customer(conn)
             rows = conn.execute(
-                "SELECT id, author, rating, comment, created_at FROM reviews WHERE product_id = ? ORDER BY id DESC",
+                "SELECT id, author, rating, comment, created_at, user_id FROM reviews WHERE product_id = ? ORDER BY id DESC",
                 (product_id,),
             ).fetchall()
+            already_reviewed = bool(user and conn.execute(
+                "SELECT 1 FROM reviews WHERE product_id = ? AND user_id = ?",
+                (product_id, user["id"]),
+            ).fetchone())
+            eligible_order_id = self.delivered_order_for_product(conn, user["id"], product_id) if user else None
         reviews = [
             {
-                "id": r["id"],
-                "author": r["author"],
-                "rating": r["rating"],
-                "comment": r["comment"],
-                "createdAt": r["created_at"],
+                "id": r["id"], "author": r["author"], "rating": r["rating"],
+                "comment": r["comment"], "createdAt": r["created_at"],
+                "verifiedPurchase": bool(r["user_id"]),
             }
             for r in rows
         ]
         avg = round(sum(r["rating"] for r in reviews) / len(reviews), 1) if reviews else 0
-        self.send_json({"reviews": reviews, "average": avg, "count": len(reviews)})
+        message = ""
+        if not user:
+            message = "سجّل الدخول بحسابك الذي استخدمته عند الطلب لإضافة تقييم."
+        elif already_reviewed:
+            message = "لقد أضفت تقييمك لهذا العطر من قبل."
+        elif not eligible_order_id:
+            message = "يمكنك تقييم هذا العطر بعد استلام طلبك."
+        self.send_json({
+            "reviews": reviews, "average": avg, "count": len(reviews),
+            "canReview": bool(user and eligible_order_id and not already_reviewed),
+            "alreadyReviewed": already_reviewed, "reviewMessage": message,
+        })
 
     def handle_create_review(self, product_id: str) -> None:
         try:
             data = self.read_json()
         except ValueError as exc:
             return self.send_json({"error": str(exc)}, 400)
-
-        author = str(data.get("author", "")).strip()
         comment = str(data.get("comment", "")).strip()
         try:
             rating = int(data.get("rating", 0))
         except (TypeError, ValueError):
             rating = 0
-
-        if len(author) < 2:
-            return self.send_json({"error": "اكتب اسمك."}, 400)
         if rating < 1 or rating > 5:
             return self.send_json({"error": "اختر تقييماً من 1 إلى 5 نجوم."}, 400)
-        if len(comment) < 5:
-            return self.send_json({"error": "اكتب رأيك باختصار (5 أحرف على الأقل)."}, 400)
+        if len(comment) < 5 or len(comment) > 2000:
+            return self.send_json({"error": "اكتب رأيك من 5 إلى 2000 حرف."}, 400)
 
         with get_conn() as conn:
+            user = self.current_customer(conn)
+            if not user:
+                return self.send_json({"error": "يجب تسجيل الدخول قبل إضافة تقييم."}, 401)
             if not conn.execute("SELECT 1 FROM products WHERE id = ?", (product_id,)).fetchone():
                 return self.send_json({"error": "العطر غير موجود."}, 404)
-            cur = conn.execute(
-                "INSERT INTO reviews (product_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)",
-                (product_id, author, rating, comment, utc_now()),
-            )
+            order_id = self.delivered_order_for_product(conn, user["id"], product_id)
+            if not order_id:
+                return self.send_json({"error": "التقييم متاح فقط لمن طلب هذا العطر واستلمه بالفعل."}, 403)
+            try:
+                cur = conn.execute(
+                    """INSERT INTO reviews
+                       (product_id, author, rating, comment, created_at, user_id, order_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (product_id, user["name"], rating, comment, utc_now(), user["id"], order_id),
+                )
+            except sqlite3.IntegrityError:
+                return self.send_json({"error": "سبق أن أضفت تقييماً لهذا العطر."}, 409)
             rid = cur.lastrowid
-        self.send_json({"id": rid, "ok": True}, 201)
+        self.send_json({"id": rid, "ok": True, "verifiedPurchase": True}, 201)
+
+    def handle_customer_register(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        name = str(data.get("name", "")).strip()
+        email = str(data.get("email", "")).strip().lower()
+        password = str(data.get("password", ""))
+        if len(name) < 2 or len(name) > 80:
+            return self.send_json({"error": "اكتب اسماً صحيحاً (حرفان إلى 80 حرفاً)."}, 400)
+        if not EMAIL_RE.match(email) or len(email) > 254:
+            return self.send_json({"error": "اكتب بريداً إلكترونياً صحيحاً."}, 400)
+        if len(password) < 10 or len(password) > 200:
+            return self.send_json({"error": "يجب ألا تقل كلمة المرور عن 10 أحرف."}, 400)
+        key = f"{self.client_ip()}:{email}"
+        if self.auth_rate_limited(key):
+            return self.send_json({"error": "محاولات كثيرة. انتظر 5 دقائق ثم حاول مجدداً."}, 429)
+        token = secrets.token_urlsafe(32)
+        expires = (datetime.now(timezone.utc) + timedelta(days=USER_SESSION_DAYS)).isoformat(timespec="seconds")
+        try:
+            with get_conn() as conn:
+                cur = conn.execute(
+                    "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                    (name, email, hash_customer_password(password), utc_now()),
+                )
+                user_id = cur.lastrowid
+                conn.execute(
+                    "INSERT INTO customer_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (hashlib.sha256(token.encode("utf-8")).hexdigest(), user_id, utc_now(), expires),
+                )
+        except sqlite3.IntegrityError:
+            return self.send_json({"error": "هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من إنشاء حساب جديد."}, 409)
+        return self.send_json(
+            {"ok": True, "user": {"id": user_id, "name": name, "email": email}},
+            201, {"Set-Cookie": self.customer_cookie(token, USER_SESSION_DAYS * 86400)},
+        )
+
+    def handle_customer_login(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        email = str(data.get("email", "")).strip().lower()
+        password = str(data.get("password", ""))
+        key = f"{self.client_ip()}:{email}"
+        if self.auth_rate_limited(key):
+            return self.send_json({"error": "محاولات كثيرة. انتظر 5 دقائق ثم حاول مجدداً."}, 429)
+        with get_conn() as conn:
+            user = conn.execute("SELECT id, name, email, password_hash FROM users WHERE email = ? COLLATE NOCASE", (email,)).fetchone()
+            if not user or not verify_customer_password(password, user["password_hash"]):
+                self.record_auth_failure(key)
+                return self.send_json({"error": "البريد الإلكتروني أو كلمة المرور غير صحيحة."}, 401)
+            token = secrets.token_urlsafe(32)
+            expires = (datetime.now(timezone.utc) + timedelta(days=USER_SESSION_DAYS)).isoformat(timespec="seconds")
+            conn.execute(
+                "INSERT INTO customer_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                (hashlib.sha256(token.encode("utf-8")).hexdigest(), user["id"], utc_now(), expires),
+            )
+        with _LOGIN_LOCK:
+            _FAILED_USER_LOGINS.pop(key, None)
+        return self.send_json(
+            {"ok": True, "user": {"id": user["id"], "name": user["name"], "email": user["email"]}},
+            200, {"Set-Cookie": self.customer_cookie(token, USER_SESSION_DAYS * 86400)},
+        )
+
+    def handle_customer_logout(self) -> None:
+        token = ""
+        for part in self.headers.get("Cookie", "").split(";"):
+            key, sep, value = part.strip().partition("=")
+            if sep and key == USER_SESSION_COOKIE:
+                token = value.strip()
+                break
+        if token:
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            with get_conn() as conn:
+                conn.execute("DELETE FROM customer_sessions WHERE token_hash = ?", (token_hash,))
+        return self.send_json({"ok": True}, 200, {"Set-Cookie": self.customer_cookie("", 0)})
+
+    def handle_customer_orders(self) -> None:
+        with get_conn() as conn:
+            user = self.current_customer(conn)
+            if not user:
+                return self.send_json({"error": "يرجى تسجيل الدخول أولاً."}, 401)
+            rows = conn.execute(
+                "SELECT id, items_json, total, status, created_at FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 50",
+                (user["id"],),
+            ).fetchall()
+        orders = []
+        for row in rows:
+            try:
+                items = json.loads(row["items_json"] or "[]")
+            except (TypeError, json.JSONDecodeError):
+                items = []
+            orders.append({
+                "id": row["id"], "items": items, "total": row["total"],
+                "status": row["status"], "createdAt": row["created_at"],
+            })
+        self.send_json({"orders": orders})
 
     def handle_validate_coupon(self) -> None:
         try:
