@@ -661,7 +661,7 @@
         }).join("");
         const cardHtml = orders.map((o) => {
           const statusOptions = Object.entries(STATUS_LABELS).map(([k,v]) => '<option value="' + k + '" ' + (o.status === k ? "selected" : "") + '>' + v + '</option>').join("");
-          return '<article class="order-card"><div class="order-card-head"><button type="button" class="dashboard-link" data-order-detail="' + o.id + '">طلب #' + o.id + '</button><span class="status-badge status-' + esc(o.status) + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span></div>' +
+          return '<article class="order-card"><div class="order-card-head"><button type="button" class="dashboard-link" data-order-detail="' + o.id + '">طلب #' + o.id + '</button><span class="status-badge status-' + esc(o.status) + '" data-status-badge="' + o.id + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span></div>' +
             '<strong>' + esc(o.name) + '</strong><span dir="ltr">' + esc(o.phone) + '</span><div class="order-card-meta"><strong class="order-card-total">' + fmt(o.total) + '</strong><span>' + esc(o.governorate) + '</span></div>' +
             '<label class="field"><span>حالة الطلب</span><select class="status-select" data-order-status="' + o.id + '">' + statusOptions + '</select></label>' +
             '<button type="button" class="btn btn-ghost" data-order-detail="' + o.id + '">عرض التفاصيل</button></article>';
