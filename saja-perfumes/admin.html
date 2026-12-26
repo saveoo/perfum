@@ -179,6 +179,7 @@
         <button type="button" class="filter-tab" data-tab="reviews">التقييمات</button>
         <button type="button" class="filter-tab" data-tab="messages">رسائل التواصل</button>
         <button type="button" class="filter-tab" data-tab="newsletter">النشرة البريدية</button>
+        <button type="button" class="filter-tab" data-tab="auth-events">سجل الأمان</button>
         <button type="button" class="filter-tab" data-tab="settings">إعدادات الموقع</button>
       </div>
       <div id="tab-content"></div>
@@ -374,6 +375,7 @@
         if (tab === "coupons") return renderCoupons();
         if (tab === "reviews") return renderReviews();
         if (tab === "messages") return renderMessages();
+        if (tab === "auth-events") return renderAuthEvents();
         if (tab === "settings") return renderSettings();
         return renderNewsletter();
       }
@@ -611,6 +613,22 @@
             renderReviews();
           });
         });
+      }
+
+      async function renderAuthEvents() {
+        const result = await api("/api/admin/auth-events");
+        const events = result.events || [];
+        const rows = events.map((e) =>
+          "<tr><td><strong>" + esc(e.event) + "</strong></td>" +
+          "<td>" + esc(e.user) + "</td>" +
+          "<td style='direction:ltr;text-align:right;white-space:nowrap;'>" + esc(e.ip) + "</td>" +
+          "<td style='max-width:280px;overflow-wrap:anywhere;font-size:.8rem;'>" + esc(e.device || "غير متاح") + "</td>" +
+          "<td style='white-space:nowrap;font-size:.8rem;'>" + esc(String(e.createdAt || "").replace("T"," ").replace("Z","")) + "</td></tr>"
+        ).join("");
+        tabContent.innerHTML =
+          "<p style='margin:0 0 12px;color:var(--ink-muted);font-size:.84rem;'>آخر 200 حدث أمني. تُحذف السجلات تلقائياً بعد 180 يوماً.</p>" +
+          "<div class='table-wrap'><table style='min-width:780px;'><thead><tr><th>الحدث</th><th>الحساب</th><th>عنوان IP</th><th>المتصفح والجهاز</th><th>التوقيت</th></tr></thead>" +
+          "<tbody>" + (rows || "<tr><td colspan='5' style='text-align:center;color:var(--ink-muted);'>لا توجد أحداث مسجلة بعد.</td></tr>") + "</tbody></table></div>";
       }
 
       async function renderSettings() {
