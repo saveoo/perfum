@@ -1230,14 +1230,7 @@
     render();
   }
 
-  document.querySelectorAll(".main-nav").forEach((nav) => {
-    if (!nav.querySelector('a[href="account.html"]')) {
-      const accountLink = document.createElement("a");
-      accountLink.href = "account.html";
-      accountLink.textContent = "حسابي";
-      nav.appendChild(accountLink);
-    }
-  });
+  // Account navigation is managed centrally by account-nav.js.
 
   // Boot (sync live catalog and site settings from backend API if running)
   async function boot() {
