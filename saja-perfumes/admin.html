@@ -1172,7 +1172,7 @@
       async function renderAuditLog() {
         const result = await api("/api/admin/audit-log");
         const rows = (result.events || []).map((event) => `<tr><td>${esc(event.actor)}</td><td>${esc(event.role)}</td><td>${esc(event.action)}</td><td dir="ltr">${esc(event.target)}</td><td>${esc(fmtDate(event.createdAt))}</td></tr>`).join("");
-        tabContent.innerHTML = `<section class="dashboard-panel"><h2>سجل تعديلات الإدارة</h2><p class="dashboard-panel-note">يسجل محاولات التغيير الإدارية مع اسم المنفذ ودوره والمسار المستهدف، دون نسخ كلمات المرور أو محتويات النماذج.</p><div class="table-wrap"><table><thead><tr><th scope="col">المنفذ</th><th scope="col">الدور</th><th scope="col">العملية</th><th scope="col">المسار</th><th scope="col">التوقيت</th></tr></thead><tbody>${rows || "<tr><td colspan='5'>لا توجد أحداث بعد.</td></tr>"}</tbody></table></div></section>`;
+        tabContent.innerHTML = `<section class="dashboard-panel"><h2>سجل تعديلات الإدارة</h2><p class="dashboard-panel-note">يسجل العمليات الإدارية التي اكتملت بنجاح مع اسم المنفذ ودوره والمسار المستهدف، دون نسخ كلمات المرور أو محتويات النماذج.</p><div class="table-wrap"><table><thead><tr><th scope="col">المنفذ</th><th scope="col">الدور</th><th scope="col">العملية</th><th scope="col">المسار</th><th scope="col">التوقيت</th></tr></thead><tbody>${rows || "<tr><td colspan='5'>لا توجد أحداث بعد.</td></tr>"}</tbody></table></div></section>`;
       }
       async function renderSettings() {
         const res = await fetch("/api/settings");
