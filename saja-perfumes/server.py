@@ -1634,12 +1634,13 @@ class SajaHandler(BaseHTTPRequestHandler):
         except ValueError:
             return self.send_json({"error": "رقم الطلب غير صالح."}, 400)
         with get_conn() as conn:
-            row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+            row = conn.execute("SELECT o.*, u.email AS customer_email FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE o.id = ?", (order_id,)).fetchone()
             if not row:
                 return self.send_json({"error": "الطلب غير موجود."}, 404)
             history = conn.execute("SELECT old_status, new_status, note, created_at FROM order_status_history WHERE order_id = ? ORDER BY id DESC", (order_id,)).fetchall()
             notes = conn.execute("SELECT id, note, created_at FROM order_internal_notes WHERE order_id = ? ORDER BY id DESC", (order_id,)).fetchall()
         order = self._serialize_admin_order(row)
+        order["customerEmail"] = row["customer_email"] or ""
         order["statusHistory"] = [{"oldStatus": r["old_status"], "newStatus": r["new_status"], "note": r["note"], "createdAt": r["created_at"]} for r in history]
         order["internalNotes"] = [{"id": r["id"], "note": r["note"], "createdAt": r["created_at"]} for r in notes]
         self.send_json({"order": order})
