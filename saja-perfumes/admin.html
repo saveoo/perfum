@@ -869,7 +869,7 @@
           const btn = f.querySelector('button[type="submit"]');
           btn.disabled = true;
           let feedback = f.querySelector("[data-add-feedback]");
-          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.addFeedback = "1"; feedback.className = "form-feedback"; f.append(feedback); }
+          if (!feedback) { feedback = document.createElement("p"); feedback.dataset.addFeedback = "1"; feedback.className = "form-feedback"; feedback.setAttribute("role", "status"); f.append(feedback); }
           feedback.textContent = "جارٍ إضافة العطر…";
           const familyMap = { oud: "عود وشرقي", floral: "زهري", citrus: "حمضي ومنعش", woody: "خشبي" };
           const imgMap = { oud: "images/hero-oud.jpg", floral: "images/perfume-rose.jpg", citrus: "images/perfume-citrus.jpg", woody: "images/perfume-wood.jpg" };
@@ -939,7 +939,7 @@
         const f = editForm;
         const button = f.querySelector('button[type="submit"]');
         let feedback = f.querySelector("[data-edit-feedback]");
-        if (!feedback) { feedback = document.createElement("p"); feedback.dataset.editFeedback = "1"; feedback.className = "form-feedback full"; f.append(feedback); }
+        if (!feedback) { feedback = document.createElement("p"); feedback.dataset.editFeedback = "1"; feedback.className = "form-feedback full"; feedback.setAttribute("role", "status"); f.append(feedback); }
         button.disabled = true; feedback.textContent = "جارٍ حفظ التعديلات…"; feedback.className = "form-feedback full";
         try {
           const payload = {
@@ -955,8 +955,9 @@
           if (uploaded) payload.image = uploaded;
           await api(`/api/admin/products/${f.id.value}`, { method: "PATCH", body: JSON.stringify(payload) });
           feedback.textContent = "تم حفظ بيانات العطر ✓"; feedback.className = "form-feedback full is-success";
-          dismissAccessibleDialog(editBackdrop, editDialogOpener);
+          editBackdrop.hidden = true;
           await renderProducts();
+          tabContent.querySelector("#product-search-form input")?.focus();
         } catch (err) {
           if (err.message !== "Unauthorized") { feedback.textContent = err.message || "تعذّر حفظ التعديلات."; feedback.className = "form-feedback full is-error"; }
         } finally { button.disabled = false; }
@@ -1097,7 +1098,7 @@
             <label class="field" style="grid-column:1 / -1;"><span>جملة الفوتر</span><input name="footer_tagline" value="${esc(s.footer_tagline)}" /></label>
             <div style="grid-column:1 / -1; display:flex; align-items:center; gap:14px;">
               <button type="submit" class="btn btn-primary">حفظ إعدادات الموقع</button>
-              <span id="settings-fb" class="form-feedback" style="margin:0;"></span>
+              <span id="settings-fb" class="form-feedback" role="status" aria-live="polite" style="margin:0;"></span>
             </div>
           </form>`;
         const settingsForm = document.getElementById("settings-form");
