@@ -2038,7 +2038,7 @@ button {
 }
 .account-trigger.cart-trigger {
   box-sizing: border-box;
-  width: 100%;
+  width: auto;
   height: 38px;
   min-height: 38px;
   padding: 8px 14px 8px 12px;
@@ -2048,7 +2048,7 @@ button {
   text-decoration: none;
   white-space: nowrap;
   transition: width 380ms cubic-bezier(.22,1,.36,1),
-    height 380ms cubic-bezier(.22,1,.36,1),
+    height 380ms cubic-bezier(.22,1,.36,1), gap 360ms cubic-bezier(.22,1,.36,1),
     padding 380ms cubic-bezier(.22,1,.36,1),
     border-color 220ms ease, background-color 220ms ease,
     transform 180ms ease;
@@ -2076,6 +2076,7 @@ button {
 }
 .account-trigger-icon svg { display: block; width: 20px; height: 20px; flex: 0 0 20px; }
 .account-trigger.is-authenticated {
+  gap: 0;
   width: 40px;
   height: 40px;
   min-height: 40px;
