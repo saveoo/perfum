@@ -44,6 +44,31 @@
     .settings-group legend { padding-inline:8px; font-weight:700; font-family:var(--font-display); }
     .settings-savebar { position:sticky; bottom:10px; z-index:5; background:var(--surface); padding:12px; border:1px solid var(--line); border-radius:var(--radius-md); box-shadow:var(--shadow-card); flex-wrap:wrap; }
     .settings-dirty { color:var(--danger); font-size:.82rem; }
+    .orders-filter-form { grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; margin-bottom:12px; }
+    .orders-filter-actions { grid-column:1/-1; display:flex; gap:8px; flex-wrap:wrap; }
+    .orders-pagination { display:flex; align-items:center; justify-content:center; gap:14px; padding:16px; }
+    .order-detail-modal { max-width:780px; }
+    .order-detail-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:16px; }
+    .order-detail-head h2 { margin:0 0 8px; }
+    .order-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; }
+    .order-detail-grid p { margin:6px 0; overflow-wrap:anywhere; }
+    .order-detail-actions { display:flex; gap:8px; margin:14px 0; }
+    .order-history { display:grid; gap:10px; padding-inline-start:24px; }
+    .order-history li small { display:block; color:var(--ink-muted); }
+    .order-note-form { display:grid; gap:10px; padding-top:14px; border-top:1px solid var(--line); }
+    .customer-order-list { display:grid; gap:10px; }
+    .report-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+    .reports-result { display:grid; gap:14px; }
+    .report-bars { display:grid; gap:10px; margin-top:16px; }
+    .report-bar-row { display:grid; grid-template-columns:110px minmax(40px,1fr) 100px; align-items:center; gap:10px; font-size:.82rem; }
+    .report-bar-row i { display:block; height:9px; background:var(--surface-subtle); border-radius:99px; overflow:hidden; }
+    .report-bar-row b { display:block; height:100%; background:var(--accent); border-radius:inherit; }
+    .report-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:14px; }
+    .report-list { display:grid; gap:10px; padding-inline-start:24px; }
+    .report-list li { display:flex; justify-content:space-between; gap:12px; }
+    .report-list strong { text-align:left; font-size:.85rem; }
+    @media(max-width:760px) { .orders-filter-form,.report-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .report-columns { grid-template-columns:1fr; } .order-detail-grid { grid-template-columns:1fr; } }
+    @media(max-width:480px) { .orders-filter-form,.report-kpis { grid-template-columns:1fr; } .report-bar-row { grid-template-columns:85px minmax(30px,1fr) 78px; gap:6px; font-size:.72rem; } }
     @media(max-width:640px) { .settings-group { grid-template-columns:1fr; } }
     .product-add-panel { border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); padding:14px 18px; }
     .product-add-panel summary { cursor:pointer; color:var(--accent); font-weight:700; }
@@ -679,6 +704,69 @@
           });
           document.getElementById("order-detail-close").focus();
         } catch (err) { if (err.message !== "Unauthorized") alert(err.message || "تعذّر تحميل تفاصيل الطلب."); }
+      }
+
+      function cairoDateString(date = new Date()) {
+        const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+        const values = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+        return values.year + "-" + values.month + "-" + values.day;
+      }
+
+      async function renderCustomers(page = 1, query = "") {
+        const params = new URLSearchParams({ page: String(page), limit: "25", q: query });
+        const result = await api("/api/admin/customers?" + params.toString());
+        const customers = result.customers || [];
+        tabContent.innerHTML = '<form id="customers-search" class="panel-form customers-search"><label class="field"><span>البحث بالاسم أو الهاتف</span><input name="q" value="' + esc(query) + '" placeholder="اسم العميل أو رقم الهاتف"></label><button class="btn btn-primary" type="submit">بحث</button></form>' +
+          '<p class="dashboard-panel-note">إجمالي العملاء: ' + Number(result.total || 0).toLocaleString("ar-EG") + '</p>' +
+          (customers.length ? '<div class="table-wrap"><table><thead><tr><th>العميل</th><th>الهاتف</th><th>عدد الطلبات</th><th>إجمالي المشتريات</th><th>آخر طلب</th><th>السجل</th></tr></thead><tbody>' +
+            customers.map((customer) => '<tr><td><strong>' + esc(customer.name) + '</strong></td><td dir="ltr">' + esc(customer.phone) + '</td><td>' + customer.ordersCount + '</td><td>' + fmt(customer.totalSpent) + '</td><td>' + fmtDate(customer.lastOrder) + '</td><td><button class="btn btn-ghost" type="button" data-customer-details="' + esc(customer.phone) + '">عرض الطلبات</button></td></tr>').join("") +
+            '</tbody></table></div>' : '<div class="dashboard-empty">لا توجد نتائج مطابقة.</div>') +
+          '<nav class="orders-pagination"><button type="button" class="btn btn-ghost" id="customers-prev" ' + (page <= 1 ? "disabled" : "") + '>السابق</button><span>صفحة ' + page + ' من ' + Math.max(1, result.pages || 1) + '</span><button type="button" class="btn btn-ghost" id="customers-next" ' + (page >= (result.pages || 1) ? "disabled" : "") + '>التالي</button></nav>';
+        document.getElementById("customers-search").addEventListener("submit", (event) => { event.preventDefault(); renderCustomers(1, event.currentTarget.q.value.trim()).catch(showInlineError); });
+        document.getElementById("customers-prev").addEventListener("click", () => renderCustomers(page - 1, query).catch(showInlineError));
+        document.getElementById("customers-next").addEventListener("click", () => renderCustomers(page + 1, query).catch(showInlineError));
+        tabContent.querySelectorAll("[data-customer-details]").forEach((button) => button.addEventListener("click", () => openCustomerDetail(button.dataset.customerDetails)));
+      }
+
+      async function openCustomerDetail(phone) {
+        try {
+          const result = await api("/api/admin/customers/" + encodeURIComponent(phone));
+          const customer = result.customer;
+          let modal = document.getElementById("customer-detail-backdrop");
+          if (!modal) { modal = document.createElement("div"); modal.id = "customer-detail-backdrop"; modal.className = "edit-backdrop"; document.body.append(modal); }
+          modal.innerHTML = '<section class="edit-modal" role="dialog" aria-modal="true" aria-labelledby="customer-detail-title"><div class="order-detail-head"><div><h2 id="customer-detail-title">سجل العميل: ' + esc(customer.name) + '</h2><span dir="ltr">' + esc(customer.phone) + '</span></div><button type="button" class="icon-btn" id="customer-detail-close" aria-label="إغلاق">×</button></div>' +
+            '<p>عدد الطلبات: ' + customer.ordersCount + ' · إجمالي المشتريات: ' + fmt(customer.totalSpent) + '</p><div class="customer-order-list">' +
+            customer.orders.map((o) => '<article class="order-card"><div class="order-card-head"><strong>طلب #' + o.id + '</strong><span class="status-badge status-' + esc(o.status) + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span></div><span>' + fmt(o.total) + ' · ' + fmtDate(o.createdAt) + '</span><button type="button" class="btn btn-ghost" data-customer-order="' + o.id + '">تفاصيل الطلب</button></article>').join("") +
+            '</div></section>';
+          modal.hidden = false;
+          document.getElementById("customer-detail-close").addEventListener("click", () => { modal.hidden = true; });
+          modal.querySelectorAll("[data-customer-order]").forEach((button) => button.addEventListener("click", () => openOrderDetail(button.dataset.customerOrder)));
+        } catch (err) { if (err.message !== "Unauthorized") alert(err.message || "تعذّر تحميل سجل العميل."); }
+      }
+
+      async function renderReports() {
+        const today = cairoDateString();
+        const from = new Date(Date.now() - 29 * 86400000);
+        const initialFrom = cairoDateString(from);
+        const params = new URLSearchParams({ from: initialFrom, to: today });
+        const load = async (dateFrom, dateTo) => {
+          const result = await api("/api/admin/reports?" + new URLSearchParams({ from: dateFrom, to: dateTo }).toString());
+          const maxRevenue = Math.max(1, ...(result.daily || []).map((d) => Number(d.revenue) || 0));
+          const daily = (result.daily || []).map((d) => '<div class="report-bar-row"><span>' + esc(fmtDate(d.date, false)) + '</span><i><b style="width:' + (Number(d.revenue || 0) / maxRevenue * 100) + '%"></b></i><strong>' + fmt(d.revenue) + '</strong></div>').join("");
+          const top = (result.topProducts || []).map((p) => '<li><span>' + esc(p.name) + '</span><strong>' + p.quantity + ' قطعة · ' + fmt(p.revenue) + '</strong></li>').join("");
+          const gov = (result.governorates || []).map((g) => '<li><span>' + esc(g.governorate) + '</span><strong>' + g.orders + ' طلب · ' + fmt(g.revenue) + '</strong></li>').join("");
+          const cards = '<div class="report-kpis"><article class="kpi-card"><span>المبيعات</span><strong>' + fmt(result.revenue) + '</strong></article><article class="kpi-card"><span>الطلبات</span><strong>' + result.orders + '</strong></article><article class="kpi-card"><span>متوسط قيمة الطلب</span><strong>' + fmt(result.averageOrderValue) + '</strong></article><article class="kpi-card"><span>معدل الإلغاء</span><strong>' + result.cancellationRate + '%</strong><small>' + result.cancelled + ' طلب ملغي</small></article></div>';
+          const target = document.getElementById("reports-result");
+          target.innerHTML = cards + '<div class="dashboard-panel"><h2>المبيعات اليومية</h2><div class="report-bars">' + (daily || '<p class="dashboard-empty">لا توجد بيانات في هذه الفترة.</p>') + '</div></div>' +
+            '<div class="report-columns"><section class="dashboard-panel"><h2>أكثر المنتجات مبيعاً</h2><ol class="report-list">' + (top || '<li>لا توجد مبيعات.</li>') + '</ol></section><section class="dashboard-panel"><h2>المبيعات حسب المحافظة</h2><ol class="report-list">' + (gov || '<li>لا توجد مبيعات.</li>') + '</ol></section></div>';
+        };
+        tabContent.innerHTML = '<form id="reports-filter" class="panel-form reports-filter"><label class="field"><span>من</span><input type="date" name="from" value="' + initialFrom + '" required></label><label class="field"><span>إلى</span><input type="date" name="to" value="' + today + '" required></label><button class="btn btn-primary" type="submit">تحديث التقرير</button></form><div id="reports-result" class="reports-result" role="region" aria-live="polite"><p class="dashboard-panel-note">جارٍ تحميل التقرير…</p></div>';
+        document.getElementById("reports-filter").addEventListener("submit", async (event) => {
+          event.preventDefault(); const form = event.currentTarget; const button = form.querySelector("button"); button.disabled = true;
+          try { await load(form.from.value, form.to.value); } catch (err) { document.getElementById("reports-result").innerHTML = '<div class="dashboard-error">' + esc(err.message) + '</div>'; }
+          finally { button.disabled = false; }
+        });
+        await load(initialFrom, today);
       }
 
       async function renderProducts() {
