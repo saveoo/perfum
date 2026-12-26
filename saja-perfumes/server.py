@@ -906,8 +906,8 @@ class SajaHandler(BaseHTTPRequestHandler):
         name = str(data.get("name", "")).strip()
         email = str(data.get("email", "")).strip().lower()
         password = str(data.get("password", ""))
-        if len(name) < 2 or len(name) > 80:
-            return self.send_json({"error": "اكتب اسماً صحيحاً (حرفان إلى 80 حرفاً)."}, 400)
+        if len(name) < 3 or len(name) > 80:
+            return self.send_json({"error": "اكتب اسماً صحيحاً (3 إلى 80 حرفاً)."}, 400)
         if not EMAIL_RE.match(email) or len(email) > 254:
             return self.send_json({"error": "اكتب بريداً إلكترونياً صحيحاً."}, 400)
         if len(password) < 10 or len(password) > 200:
