@@ -21,6 +21,7 @@
     .admin-sidebar .filter-tab { min-height:44px; text-align:right; padding:10px 14px; border:0; border-radius:var(--radius-sm); background:transparent; font:inherit; cursor:pointer; }
     .admin-sidebar .filter-tab.is-active { background:var(--accent-soft); color:var(--ink); font-weight:700; }
     .admin-content { min-width:0; }
+    .admin-content,.dashboard-panel,.order-card,.message-card { min-width:0; overflow-wrap:anywhere; }
     .mobile-nav-toggle,.admin-nav-backdrop { display:none; }
     .admin-view { min-width:0; }
     .order-cards { display:none; }
@@ -168,6 +169,12 @@
     .order-status-feedback.is-success { color:var(--success); }
     .order-status-feedback.is-error { color:var(--danger); }
     @media (max-width:1100px) { .kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+    @media (max-width:900px) {
+      .dashboard-insights { grid-template-columns:1fr; }
+      .dashboard-head { align-items:flex-start; flex-direction:column; }
+      .dashboard-tools { width:100%; justify-content:space-between; }
+      .orders-filter-form,.report-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
     @media (max-width:760px) {
       .admin-layout { display:block; }
       .mobile-nav-toggle { display:inline-flex; margin-bottom:14px; }
