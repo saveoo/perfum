@@ -210,18 +210,22 @@
           `).join("");
           }
 
-          const securityData = await api("/api/account/security-events");
           const securityList = root.querySelector("#account-security-events");
-          securityList.innerHTML = securityData.events.length ? securityData.events.map((event) => `
-            <article class="account-order">
-              <div class="account-order-head">
-                <strong>${escapeHtml(event.event)}</strong>
-                <span class="account-note">${escapeHtml(String(event.createdAt || "").replace("T", " ").replace("Z", ""))}</span>
-              </div>
-              <div class="account-order-items" style="direction:ltr;text-align:right;">IP: ${escapeHtml(event.ip)}</div>
-              <div class="account-order-items">${escapeHtml(event.device || "معلومات الجهاز غير متاحة")}</div>
-            </article>
-          `).join("") : '<p class="account-note">لا توجد أنشطة دخول مسجلة بعد.</p>';
+          try {
+            const securityData = await api("/api/account/security-events");
+            securityList.innerHTML = securityData.events.length ? securityData.events.map((event) => `
+              <article class="account-order">
+                <div class="account-order-head">
+                  <strong>${escapeHtml(event.event)}</strong>
+                  <span class="account-note">${escapeHtml(String(event.createdAt || "").replace("T", " ").replace("Z", ""))}</span>
+                </div>
+                <div class="account-order-items" style="direction:ltr;text-align:right;overflow-wrap:anywhere;">IP: ${escapeHtml(event.ip)}</div>
+                <div class="account-order-items" style="overflow-wrap:anywhere;">${escapeHtml(event.device || "معلومات الجهاز غير متاحة")}</div>
+              </article>
+            `).join("") : '<p class="account-note">لا توجد أنشطة دخول مسجلة بعد.</p>';
+          } catch {
+            securityList.innerHTML = '<p class="account-note">سجل الأمان غير متاح مؤقتاً. حاول تحديث الصفحة لاحقاً.</p>';
+          }
         } catch (error) {
           root.innerHTML = '<section class="account-panel"><p class="form-feedback is-error" role="alert">' + escapeHtml(error.message) + '</p></section>';
         }
