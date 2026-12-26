@@ -197,9 +197,8 @@
           const list = root.querySelector("#account-orders");
           if (!orderData.orders.length) {
             list.innerHTML = '<div class="account-orders-empty"><p>لم تُسجّل أي طلبات على هذا الحساب حتى الآن.</p><a href="shop.html" class="btn btn-ghost">اكتشف المجموعة</a></div>';
-            return;
-          }
-          list.innerHTML = orderData.orders.map((order) => `
+          } else {
+            list.innerHTML = orderData.orders.map((order) => `
             <article class="account-order">
               <div class="account-order-head">
                 <strong>الطلب #${Number(order.id)}</strong>
@@ -209,6 +208,7 @@
               <div class="account-order-head"><span class="account-note">${new Date(order.createdAt).toLocaleDateString("ar-EG")}</span><strong class="account-order-total">${money(order.total)}</strong></div>
             </article>
           `).join("");
+          }
 
           const securityData = await api("/api/account/security-events");
           const securityList = root.querySelector("#account-security-events");
