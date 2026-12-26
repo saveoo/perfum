@@ -56,7 +56,13 @@
     const label = link.querySelector(".account-trigger-label");
     if (label) label.textContent = "سجّل دخولك";
     const graphic = link.querySelector(".account-trigger-icon");
-    if (graphic) graphic.setAttribute("aria-hidden", "true");
+    if (graphic) {
+      graphic.setAttribute("aria-hidden", "true");
+      graphic.style.display = "inline-flex";
+      graphic.style.width = authenticated ? "22px" : "0";
+      graphic.style.height = authenticated ? "22px" : "20px";
+      graphic.style.opacity = authenticated ? "1" : "0";
+    }
   }
 
   async function refresh() {
