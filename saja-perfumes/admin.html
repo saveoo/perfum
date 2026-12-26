@@ -88,7 +88,7 @@
     .sales-current { fill:none; stroke:var(--accent); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
     .sales-previous { fill:none; stroke:var(--ink-muted); stroke-width:2; stroke-dasharray:5 6; opacity:.65; }
     .sales-current-dot { fill:var(--accent); stroke:var(--surface); stroke-width:2; }
-    .sales-axis { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; color:var(--ink-muted); font-size:.68rem; text-align:center; }
+    .sales-y-labels { fill:var(--ink-muted); font-size:10px; }\n    .sales-point-value { fill:var(--ink); font-size:10px; font-weight:700; }\n    .sales-axis { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; color:var(--ink-muted); font-size:.68rem; text-align:center; }
     .sales-legend { display:flex; gap:16px; align-items:center; margin-top:12px; color:var(--ink-muted); font-size:.76rem; }
     .sales-legend span { display:inline-flex; align-items:center; gap:6px; }
     .legend-dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
@@ -323,23 +323,25 @@
       }
 
       function renderSalesChart(s) {
-        const current = s.dailySales || [];
-        const previous = s.previousDailySales || [];
+        const current = [...(s.dailySales || [])].reverse();
+        const previous = [...(s.previousDailySales || [])].reverse();
         const maxValue = Math.max(1, ...current.map((d) => Number(d.revenue) || 0), ...previous.map((d) => Number(d.revenue) || 0));
-        const x = (i) => 38 + i * 106;
+        const x = (i) => 48 + i * 102;
         const y = (value) => 160 - (Math.max(0, Number(value) || 0) / maxValue) * 118;
         const currentPoints = current.map((d, i) => x(i) + "," + y(d.revenue)).join(" ");
         const previousPoints = previous.map((d, i) => x(i) + "," + y(d.revenue)).join(" ");
-        const area = current.length ? "M" + x(0) + ",160 L" + current.map((d, i) => x(i) + "," + y(d.revenue)).join(" L") + " L" + x(current.length - 1) + ",160 Z" : "";
         const labels = current.map((d) => new Date(d.date + "T00:00:00Z").toLocaleDateString("ar-EG", { weekday: "short", timeZone: "UTC" }));
-        return '<div class="sales-chart" role="img" aria-label="مقارنة إيرادات آخر سبعة أيام بالأسبوع السابق">' +
+        const area = current.length ? "M" + x(0) + ",160 L" + current.map((d, i) => x(i) + "," + y(d.revenue)).join(" L") + " L" + x(current.length - 1) + ",160 Z" : "";
+        const previousHasData = previous.some((d) => Number(d.revenue) > 0);
+        return '<div class="sales-chart" role="img" aria-label="إيرادات الأيام السبعة الأخيرة مرتبة من الأحدث يميناً">' +
           '<svg viewBox="0 0 720 184" aria-hidden="true" focusable="false">' +
-          '<line class="sales-gridline" x1="24" y1="42" x2="696" y2="42"></line><line class="sales-gridline" x1="24" y1="101" x2="696" y2="101"></line><line class="sales-gridline" x1="24" y1="160" x2="696" y2="160"></line>' +
-          '<path d="' + area + '" fill="var(--accent-soft)" opacity=".7"></path><polyline class="sales-previous" points="' + previousPoints + '"></polyline><polyline class="sales-current" points="' + currentPoints + '"></polyline>' +
-          current.map((d, i) => '<circle class="sales-current-dot" cx="' + x(i) + '" cy="' + y(d.revenue) + '" r="4"></circle>').join("") +
+          '<line class="sales-gridline" x1="36" y1="42" x2="696" y2="42"></line><line class="sales-gridline" x1="36" y1="101" x2="696" y2="101"></line><line class="sales-gridline" x1="36" y1="160" x2="696" y2="160"></line>' +
+          '<g class="sales-y-labels"><text x="30" y="46" text-anchor="end">' + esc(fmt(maxValue)) + '</text><text x="30" y="105" text-anchor="end">' + esc(fmt(Math.round(maxValue/2))) + '</text><text x="30" y="164" text-anchor="end">0</text></g>' +
+          '<path d="' + area + '" fill="var(--accent-soft)" opacity=".7"></path>' + (previousHasData ? '<polyline class="sales-previous" points="' + previousPoints + '"></polyline>' : '') +
+          '<polyline class="sales-current" points="' + currentPoints + '"></polyline>' +
+          current.map((d, i) => '<circle class="sales-current-dot" cx="' + x(i) + '" cy="' + y(d.revenue) + '" r="4"><title>' + esc(labels[i] + " · " + fmt(d.revenue)) + '</title></circle><text class="sales-point-value" x="' + x(i) + '" y="' + (y(d.revenue)-9) + '" text-anchor="middle">' + esc(Number(d.revenue).toLocaleString("en-US")) + '</text>').join("") +
           '</svg><div class="sales-axis">' + labels.map((label) => "<span>" + esc(label) + "</span>").join("") + '</div></div>';
       }
-
       async function loadSummary() {
         try {
           const s = await api("/api/admin/summary");
@@ -373,7 +375,7 @@
           dashboardInsights.innerHTML =
             '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>حركة المبيعات</h2><span class="dashboard-panel-note">آخر 7 أيام · ج.م</span></div>' +
             '<div class="sales-chart-summary"><strong>' + fmt(s.weeklyRevenue) + '</strong><span>' + esc(deltaText) + '</span></div>' + renderSalesChart(s) +
-            '<div class="sales-legend"><span><i class="legend-dot"></i>هذا الأسبوع</span><span><i class="legend-dot previous"></i>الأسبوع السابق</span></div></section>' +
+            '<div class="sales-legend"><span><i class="legend-dot"></i>الأسبوع الحالي</span>' + ((s.previousDailySales || []).some((d) => Number(d.revenue) > 0) ? '<span><i class="legend-dot previous"></i>الأسبوع السابق</span>' : '') + '</div></section>' +
             '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>الأكثر مبيعاً</h2><span class="dashboard-panel-note">آخر 30 يوماً</span></div><div class="dashboard-list">' + topHtml + '</div></section>' +
             '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>متابعة المخزون</h2><button type="button" class="dashboard-link" data-open-products>عرض المنتجات</button></div><div class="dashboard-attention">' + lowHtml + '</div></section>' +
             '<section class="dashboard-panel"><div class="dashboard-panel-head"><h2>أحدث الطلبات</h2><button type="button" class="dashboard-link" data-open-orders>كل الطلبات</button></div>' + recentHtml + '</section>';
