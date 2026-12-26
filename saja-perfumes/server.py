@@ -228,6 +228,15 @@ def cairo_date_bounds(date_from: str, date_to: str) -> tuple[str, str]:
     start = datetime.combine(first, datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc)
     end = datetime.combine(last + timedelta(days=1), datetime.min.time(), tzinfo=CAIRO_TZ).astimezone(timezone.utc)
     return start.isoformat(timespec="seconds"), end.isoformat(timespec="seconds")
+def coupon_is_usable(coupon: sqlite3.Row | dict | None, used_count: int, today: str | None = None) -> bool:
+    if not coupon or not bool(coupon["active"]):
+        return False
+    expiry = str(coupon["expires_at"] or "").strip()
+    if expiry and expiry[:10] < (today or datetime.now(CAIRO_TZ).date().isoformat()):
+        return False
+    limit = int(coupon["usage_limit"] or 0)
+    return not limit or used_count < limit
+
 
 
 def hash_customer_password(password: str) -> str:
@@ -1218,7 +1227,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         with get_conn() as conn:
             row = conn.execute("SELECT code, percent, expires_at, usage_limit FROM coupons WHERE code = ? AND active = 1", (code,)).fetchone()
             used = int(conn.execute("SELECT COUNT(*) FROM orders WHERE discount_code = ? AND status != 'cancelled'", (code,)).fetchone()[0])
-        if not row or (row["expires_at"] and row["expires_at"] < datetime.now(CAIRO_TZ).date().isoformat()) or (row["usage_limit"] and used >= row["usage_limit"]):
+        if not coupon_is_usable(row, used):
             return self.send_json({"error": "كود الخصم غير صحيح أو منتهي الصلاحية أو بلغ حد الاستخدام."}, 404)
         self.send_json({"code": row["code"], "percent": row["percent"]})
 
@@ -1307,7 +1316,7 @@ class SajaHandler(BaseHTTPRequestHandler):
                         (coupon_code,),
                     ).fetchone()
                     used = int(conn.execute("SELECT COUNT(*) FROM orders WHERE discount_code = ? AND status != 'cancelled'", (coupon_code,)).fetchone()[0])
-                    if not c_row or (c_row["expires_at"] and c_row["expires_at"] < datetime.now(CAIRO_TZ).date().isoformat()) or (c_row["usage_limit"] and used >= c_row["usage_limit"]):
+                    if not coupon_is_usable(c_row, used):
                         raise ValueError("كود الخصم غير صحيح أو منتهي الصلاحية أو بلغ حد الاستخدام.")
                     applied_code = c_row["code"]
                     discount_amount = round(subtotal * c_row["percent"] / 100)
