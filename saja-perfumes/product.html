@@ -72,20 +72,23 @@
             <p class="section-sub" id="reviews-summary">جاري تحميل التقييمات...</p>
           </div>
         </div>
-        <div id="reviews-list" style="display:flex; flex-direction:column; gap:14px; margin-bottom:28px;"></div>
-        <form id="review-form" style="background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); padding:22px; display:grid; gap:12px;">
-          <h3 style="margin:0; font-family:var(--font-display); font-size:1.35rem;">أضف تقييمك</h3>
-          <div style="display:grid; grid-template-columns:1fr 140px; gap:12px;">
-            <input name="author" required placeholder="اسمك" style="min-height:42px; padding:8px 12px; border:1px solid #bfb8ac; border-radius:var(--radius-sm); font:inherit;" />
-            <select name="rating" style="min-height:42px; padding:8px 12px; border:1px solid #bfb8ac; border-radius:var(--radius-sm); font:inherit;">
-              <option value="5">★★★★★ (5)</option>
-              <option value="4">★★★★ (4)</option>
-              <option value="3">★★★ (3)</option>
-              <option value="2">★★ (2)</option>
-              <option value="1">★ (1)</option>
+        <div id="reviews-list" class="reviews-list"></div>
+        <div id="review-access-message" class="review-access" hidden></div>
+        <form id="review-form" class="review-form" hidden>
+          <h3>أضف تقييمك</h3>
+          <p class="review-form-note">يظهر اسم حسابك تلقائياً، ولا يمكن التقييم إلا بعد استلام هذا العطر ضمن طلب مسجّل بحسابك.</p>
+          <label class="field"><span>تقييمك</span>
+            <select name="rating" required>
+              <option value="5">★★★★★ — ممتاز</option>
+              <option value="4">★★★★ — جيد جداً</option>
+              <option value="3">★★★ — جيد</option>
+              <option value="2">★★ — مقبول</option>
+              <option value="1">★ — لم يعجبني</option>
             </select>
-          </div>
-          <textarea name="comment" required rows="3" placeholder="اكتب تجربتك مع العطر..." style="padding:10px 12px; border:1px solid #bfb8ac; border-radius:var(--radius-sm); font:inherit; resize:vertical;"></textarea>
+          </label>
+          <label class="field"><span>تجربتك مع العطر</span>
+            <textarea name="comment" required minlength="5" maxlength="2000" rows="4" placeholder="اكتب تجربتك بعد استخدام العطر..."></textarea>
+          </label>
           <p class="form-feedback" id="review-feedback" style="margin:0;"></p>
           <button type="submit" class="btn btn-primary" style="justify-self:start;">إرسال التقييم</button>
         </form>
