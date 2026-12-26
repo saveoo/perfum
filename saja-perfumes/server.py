@@ -672,7 +672,11 @@ class SajaHandler(BaseHTTPRequestHandler):
     def send_csv(self, rows: list[list], filename: str) -> None:
         buffer = io.StringIO(newline="")
         writer = csv.writer(buffer)
-        writer.writerows(rows)
+        def safe_cell(value):
+            if isinstance(value, str) and value[:1] in {"=", "+", "-", "@", "\t", "\r"}:
+                return "'" + value
+            return value
+        writer.writerows([[safe_cell(value) for value in row] for row in rows])
         body = ("\ufeff" + buffer.getvalue()).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/csv; charset=utf-8")
@@ -1557,12 +1561,20 @@ class SajaHandler(BaseHTTPRequestHandler):
             params.append(status)
         date_from = str((qs.get("from") or [""])[0]).strip()
         date_to = str((qs.get("to") or [""])[0]).strip()
-        if date_from:
+        if date_from and date_to:
+            start_utc, end_utc = cairo_date_bounds(date_from, date_to)
+        elif date_from:
             start_utc, _ = cairo_date_bounds(date_from, date_from)
+            end_utc = ""
+        elif date_to:
+            _, end_utc = cairo_date_bounds(date_to, date_to)
+            start_utc = ""
+        else:
+            start_utc = end_utc = ""
+        if start_utc:
             clauses.append("created_at >= ?")
             params.append(start_utc)
-        if date_to:
-            _, end_utc = cairo_date_bounds(date_to, date_to)
+        if end_utc:
             clauses.append("created_at < ?")
             params.append(end_utc)
         return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
