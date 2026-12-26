@@ -532,7 +532,17 @@
         } catch { errEl.textContent = "تعذّر الاتصال بالسيرفر."; }
       });
 
-      logoutBtn.addEventListener("click", () => { sessionStorage.removeItem(TOKEN_KEY); showLogin(); });
+      logoutBtn.addEventListener("click", async () => {
+        try {
+          await fetch("/api/admin/logout", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${getToken()}` }
+          });
+        } finally {
+          sessionStorage.removeItem(TOKEN_KEY);
+          showLogin();
+        }
+      });
       document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => loadTab(btn.dataset.tab)));
       if (getToken()) showDash(); else showLogin();
     })();
