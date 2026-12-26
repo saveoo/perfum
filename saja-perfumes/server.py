@@ -1229,7 +1229,7 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.send_json({"error": str(exc)}, 400)
         code = str(data.get("code", "")).strip().upper()
         with get_conn() as conn:
-            row = conn.execute("SELECT code, percent, expires_at, usage_limit FROM coupons WHERE code = ? AND active = 1", (code,)).fetchone()
+            row = conn.execute("SELECT code, percent, active, expires_at, usage_limit FROM coupons WHERE code = ? AND active = 1", (code,)).fetchone()
             used = int(conn.execute("SELECT COUNT(*) FROM orders WHERE discount_code = ? AND status != 'cancelled'", (code,)).fetchone()[0])
         if not coupon_is_usable(row, used):
             return self.send_json({"error": "كود الخصم غير صحيح أو منتهي الصلاحية أو بلغ حد الاستخدام."}, 404)
@@ -1316,7 +1316,7 @@ class SajaHandler(BaseHTTPRequestHandler):
                 applied_code = ""
                 if coupon_code:
                     c_row = conn.execute(
-                        "SELECT code, percent, expires_at, usage_limit FROM coupons WHERE code = ? AND active = 1",
+                        "SELECT code, percent, active, expires_at, usage_limit FROM coupons WHERE code = ? AND active = 1",
                         (coupon_code,),
                     ).fetchone()
                     used = int(conn.execute("SELECT COUNT(*) FROM orders WHERE discount_code = ? AND status != 'cancelled'", (coupon_code,)).fetchone()[0])
