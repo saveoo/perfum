@@ -729,7 +729,7 @@
               sel.dataset.previousStatus = next;
               tabContent.querySelectorAll('[data-status-badge="' + sel.dataset.orderStatus + '"]').forEach((badge) => { badge.className = "status-badge status-" + next; badge.textContent = STATUS_LABELS[next] || next; });
               feedback.textContent = "تم الحفظ ✓"; feedback.className = "order-status-feedback is-success";
-              if (document.getElementById("order-detail-status")) document.getElementById("order-detail-status").textContent = STATUS_LABELS[next] || next;
+              if (document.getElementById("order-detail-status")) { const detailBadge = document.getElementById("order-detail-status"); detailBadge.textContent = STATUS_LABELS[next] || next; detailBadge.className = "status-badge status-" + next; }
               loadSummary();
             } catch (err) { sel.value = previous; feedback.textContent = err.message === "Unauthorized" ? "انتهت الجلسة." : (err.message || "تعذّر حفظ الحالة."); feedback.className = "order-status-feedback is-error"; }
             finally { sel.disabled = false; }
