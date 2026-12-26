@@ -404,7 +404,6 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_order_internal_notes_order ON order_internal_notes(order_id, id DESC);
             CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone);
             CREATE INDEX IF NOT EXISTS idx_orders_status_date ON orders(status, created_at);
-            CREATE INDEX IF NOT EXISTS idx_messages_status ON messages(status, id DESC);
             """
         )
         # Safe migrations for pre-existing saja.db
@@ -418,6 +417,7 @@ def init_db() -> None:
         _ensure_column(conn, "coupons", "usage_limit", "INTEGER NOT NULL DEFAULT 0")
         _ensure_column(conn, "messages", "status", "TEXT NOT NULL DEFAULT 'new'")
         _ensure_column(conn, "messages", "replied_at", "TEXT NOT NULL DEFAULT ''")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_status ON messages(status, id DESC)")
         # Preserve legacy order notes while extracting the gift-card text into its own field.
         legacy_gifts = conn.execute("SELECT id, notes FROM orders WHERE gift_message = '' AND notes LIKE '%[تغليف هدية]%'").fetchall()
         for legacy in legacy_gifts:
