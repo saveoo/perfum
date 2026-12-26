@@ -1924,3 +1924,91 @@ button {
   text-decoration: none;
   box-shadow: var(--shadow-card);
 }
+
+
+/* Customer accounts and verified-purchase reviews */
+.review-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+}
+.reviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+.review-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.review-card-head > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.review-card p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: .94rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.review-stars { color: var(--accent); white-space: nowrap; }
+.verified-purchase {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #edf3ed;
+  color: #2f6b47;
+  font-size: .72rem;
+  font-weight: 600;
+}
+.verified-purchase::before { content: "✓"; }
+.review-access,
+.review-form,
+.account-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 24px;
+}
+.review-access p { margin: 0 0 14px; color: var(--ink-muted); }
+.review-form { display: grid; gap: 14px; }
+.review-form h3 { margin: 0; font-family: var(--font-display); font-size: 1.35rem; }
+.review-form-note { margin: -6px 0 0; color: var(--ink-muted); font-size: .88rem; }
+.review-form .field { margin: 0; }
+.account-shell { max-width: 900px; margin-inline: auto; }
+.account-panel + .account-panel { margin-top: 20px; }
+.account-panel h2 { margin: 0 0 18px; font-family: var(--font-display); font-size: 1.55rem; }
+.account-tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+.account-tab {
+  min-height: 40px; padding: 8px 18px; border: 1px solid var(--line);
+  background: transparent; border-radius: var(--radius-sm); color: var(--ink-muted); font: inherit;
+}
+.account-tab.is-active { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.account-form { display: grid; gap: 12px; }
+.account-form .field { margin: 0; }
+.account-form .btn { justify-self: start; min-width: 180px; }
+.account-note { color: var(--ink-muted); font-size: .88rem; line-height: 1.8; }
+.account-order {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 16px; display: grid; gap: 8px;
+}
+.account-order + .account-order { margin-top: 10px; }
+.account-order-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.account-order-items { color: var(--ink-muted); font-size: .9rem; line-height: 1.7; }
+.account-order-total { font-weight: 700; font-variant-numeric: tabular-nums; }
+.account-status { color: var(--accent); font-size: .82rem; }
+@media (max-width: 640px) {
+  .review-card-head { align-items: flex-start; }
+  .review-access, .review-form, .account-panel { padding: 18px; }
+  .account-form .btn { width: 100%; }
+}
