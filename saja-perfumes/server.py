@@ -441,6 +441,20 @@ def init_db() -> None:
                 expires_at TEXT NOT NULL DEFAULT ''
             );
 
+            CREATE TABLE IF NOT EXISTS admin_users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                display_name TEXT NOT NULL, password_hash TEXT NOT NULL, role TEXT NOT NULL,
+                totp_secret TEXT NOT NULL, totp_enabled INTEGER NOT NULL DEFAULT 0,
+                active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS admin_audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER, actor_name TEXT NOT NULL,
+                actor_role TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS admin_totp_settings (
+                id INTEGER PRIMARY KEY CHECK (id = 1), secret TEXT NOT NULL DEFAULT '',
+                enabled INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -503,6 +517,11 @@ def init_db() -> None:
         conn.execute("DELETE FROM customer_sessions WHERE expires_at <= ?", (utc_now(),))
         auth_cutoff = (datetime.now(timezone.utc) - timedelta(days=AUTH_LOG_RETENTION_DAYS)).isoformat(timespec="seconds")
         conn.execute("DELETE FROM auth_events WHERE created_at < ?", (auth_cutoff,))
+        _ensure_column(conn, "admin_sessions", "actor_user_id", "INTEGER")
+        _ensure_column(conn, "admin_sessions", "actor_name", "TEXT NOT NULL DEFAULT 'مالك المتجر'")
+        _ensure_column(conn, "admin_sessions", "actor_role", "TEXT NOT NULL DEFAULT 'owner'")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_log(created_at DESC)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_admin_sessions_actor ON admin_sessions(actor_user_id)")
         _ensure_column(conn, "admin_sessions", "expires_at", "TEXT NOT NULL DEFAULT ''")
         conn.execute("DELETE FROM admin_sessions WHERE expires_at = '' OR expires_at <= ?", (utc_now(),))
         for k, v in DEFAULT_SETTINGS.items():
