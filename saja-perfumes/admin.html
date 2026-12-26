@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles.css" />
   <style>
     .login-card { max-width: 420px; margin: 72px auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 32px; }
-    .login-card h1 { margin: 0 0 8px; font-family: var(--font-display); font-size: 2rem; }
+    .login-card h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 2rem; }
     .login-card p { margin: 0 0 22px; color: var(--ink-muted); font-size: 0.92rem; }
     .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
     .kpi-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 18px; }
@@ -45,6 +45,17 @@
     .settings-group legend { padding-inline:8px; font-weight:700; font-family:var(--font-display); }
     .settings-savebar { position:sticky; bottom:10px; z-index:5; background:var(--surface); padding:12px; border:1px solid var(--line); border-radius:var(--radius-md); box-shadow:var(--shadow-card); flex-wrap:wrap; }
     .settings-dirty { color:var(--danger); font-size:.82rem; }
+    .admin-sidebar .filter-tab:focus-visible,.mobile-nav-toggle:focus-visible,.orders-pagination button:focus-visible,.file-picker button:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+    .edit-modal:focus { outline:none; }
+    .edit-modal input:focus-visible,.edit-modal textarea:focus-visible,.edit-modal select:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .table-wrap th { white-space:nowrap; }
+    .table-wrap td { overflow-wrap:anywhere; }
+    .message-card p { overflow-wrap:anywhere; }
+    .message-meta { display:flex; gap:12px; flex-wrap:wrap; color:var(--ink-muted); font-size:.82rem; }
+    .table-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+    #dashboard-view:not([hidden]) .kpi-card { animation-duration:180ms; }
+    #dashboard-view:not([hidden]) .dashboard-panel { animation-duration:220ms; }
+
     .orders-filter-form { grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; margin-bottom:12px; }
     .orders-filter-actions { grid-column:1/-1; display:flex; gap:8px; flex-wrap:wrap; }
     .orders-pagination { display:flex; align-items:center; justify-content:center; gap:14px; padding:16px; }
@@ -230,7 +241,7 @@
 
   <main class="container" style="padding-block: 32px 64px;">
     <section id="login-view" class="login-card">
-      <h1>دخول الإدارة</h1>
+      <h2>دخول الإدارة</h2>
       <p>أدخل كلمة مرور لوحة التحكم لإدارة الطلبات والعطور وأكواد الخصم والرسائل.</p>
       <form id="login-form">
         <label class="field" style="margin-bottom: 14px;">
@@ -337,6 +348,7 @@
       let cachedProducts = [];
       let orderQuery = "", orderStatus = "all", orderFrom = "", orderTo = "", orderPage = 1, productQuery = "";
       let newOrderCursor = 0, newOrderCount = 0, orderAlertTimer = null;
+      let editDialogOpener = null;
 
       const getToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
 
@@ -427,6 +439,27 @@
       function acknowledgeNewOrders() {
         newOrderCount = 0; updateOrderAlertBadge();
         pollNewOrders(false).catch(() => {});
+      }
+
+      function openAccessibleDialog(backdrop, dialog, closeButton, opener) {
+        backdrop.hidden = false;
+        const focusable = () => [...dialog.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter((el) => !el.hidden && el.getAttribute("aria-hidden") !== "true");
+        backdrop.onclick = (event) => { if (event.target === backdrop) dismissAccessibleDialog(backdrop, opener); };
+        backdrop.onkeydown = (event) => {
+          if (event.key === "Escape") { event.preventDefault(); dismissAccessibleDialog(backdrop, opener); return; }
+          if (event.key !== "Tab") return;
+          const items = focusable();
+          if (!items.length) { event.preventDefault(); dialog.focus(); return; }
+          const first = items[0], last = items[items.length - 1];
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+        };
+        closeButton.focus();
+      }
+
+      function dismissAccessibleDialog(backdrop, opener) {
+        backdrop.hidden = true;
+        if (opener && opener.isConnected) opener.focus();
       }
 
       function showLogin() { loginView.hidden = false; dashView.hidden = true; logoutBtn.hidden = true; }
@@ -532,7 +565,7 @@
           <h1>دار سَجَى للعطور</h1><p class="muted">فاتورة / بوليصة شحن — طلب #${o.id} — ${fmtDate(o.createdAt)}</p>
           <hr/>
           <p><strong>العميل:</strong> ${esc(o.name)}<br/><strong>الموبايل:</strong> ${esc(o.phone)}<br/><strong>العنوان:</strong> ${esc(o.governorate)} — ${esc(o.address)}${o.notes ? `<br/><strong>ملاحظات:</strong> ${esc(o.notes)}` : ""}</p>
-          <table><thead><tr><th>المنتج</th><th>الحجم</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
+          <table><thead><tr><th scope="col">المنتج</th><th scope="col">الحجم</th><th scope="col">الكمية</th><th scope="col">سعر الوحدة</th><th scope="col">الإجمالي</th></tr></thead>
           <tbody>${o.items.map((i)=>`<tr><td>${esc(i.name)}</td><td>${i.size} مل</td><td>${i.qty}</td><td>${fmt(i.unitPrice)}</td><td>${fmt(i.lineTotal)}</td></tr>`).join("")}</tbody></table>
           <div class="totals">
             <div><span>الإجمالي الفرعي</span><span>${fmt(o.subtotal)}</span></div>
@@ -622,7 +655,7 @@
           '<label class="field"><span>إلى تاريخ</span><input type="date" name="to" value="' + esc(orderTo) + '"></label>' +
           '<div class="orders-filter-actions"><button class="btn btn-primary" type="submit">تطبيق</button><button class="btn btn-ghost" type="button" id="orders-reset">مسح التصفية</button><button class="btn btn-ghost" type="button" id="export-orders-csv">تصدير النتائج</button></div></form></div>' +
           '<p class="dashboard-panel-note" aria-live="polite">عدد النتائج: ' + Number(result.total || 0).toLocaleString("ar-EG") + '</p>' +
-          (orders.length ? '<div class="order-cards">' + cardHtml + '</div><div class="table-wrap order-table"><table><thead><tr><th>الطلب</th><th>العميل</th><th>العنوان</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>التفاصيل</th><th>التاريخ</th></tr></thead><tbody>' + rowHtml + '</tbody></table></div>' : '<div class="dashboard-empty">لا توجد طلبات تطابق البحث أو التصفية.</div>') +
+          (orders.length ? '<div class="order-cards">' + cardHtml + '</div><div class="table-wrap order-table"><table><thead><tr><th scope="col">الطلب</th><th scope="col">العميل</th><th scope="col">العنوان</th><th scope="col">المنتجات</th><th scope="col">الإجمالي</th><th scope="col">الحالة</th><th scope="col">التفاصيل</th><th scope="col">التاريخ</th></tr></thead><tbody>' + rowHtml + '</tbody></table></div>' : '<div class="dashboard-empty">لا توجد طلبات تطابق البحث أو التصفية.</div>') +
           '<nav class="orders-pagination" aria-label="صفحات الطلبات"><button type="button" class="btn btn-ghost" id="orders-prev" ' + (page <= 1 ? "disabled" : "") + '>السابق</button><span>صفحة ' + Number(result.page || page) + ' من ' + Math.max(1, Number(result.pages || 1)) + '</span><button type="button" class="btn btn-ghost" id="orders-next" ' + (page >= Number(result.pages || 1) ? "disabled" : "") + '>التالي</button></nav>';
         document.getElementById("orders-filter-form").addEventListener("submit", (event) => {
           event.preventDefault();
@@ -679,6 +712,7 @@
       }
 
       async function openOrderDetail(orderId) {
+        const opener = document.activeElement;
         try {
           const result = await api("/api/admin/orders/" + encodeURIComponent(orderId));
           const o = result.order;
@@ -695,15 +729,14 @@
             '<div class="order-detail-head"><div><h2 id="order-detail-title">تفاصيل الطلب #' + o.id + '</h2><span id="order-detail-status" class="status-badge status-' + esc(o.status) + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span></div><button type="button" class="icon-btn" id="order-detail-close" aria-label="إغلاق">×</button></div>' +
             '<div class="order-detail-grid"><p><strong>العميل:</strong> ' + esc(o.name) + '</p><p><strong>الهاتف:</strong> <span dir="ltr">' + esc(o.phone) + '</span></p><p><strong>البريد:</strong> ' + (o.customerEmail ? '<a dir="ltr" href="mailto:' + encodeURIComponent(o.customerEmail) + '">' + esc(o.customerEmail) + '</a>' : 'غير متاح') + '</p><p><strong>المحافظة:</strong> ' + esc(o.governorate) + '</p><p><strong>العنوان:</strong> ' + esc(o.address) + '</p><p><strong>التاريخ:</strong> ' + fmtDate(o.createdAt) + '</p><p><strong>حالة الهدية:</strong> ' + (o.isGift ? "نعم" : "لا") + '</p></div>' +
             '<div class="order-detail-actions"><a class="btn btn-ghost" href="tel:' + encodeURIComponent(o.phone) + '">اتصال</a><a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/' + encodeURIComponent(wa) + '">واتساب</a>' + (o.customerEmail ? '<a class="btn btn-ghost" href="mailto:' + encodeURIComponent(o.customerEmail) + '">مراسلة بالبريد</a>' : '') + '</div>' +
-            '<h3>المنتجات</h3><div class="table-wrap"><table><thead><tr><th>العطر</th><th>الحجم</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>' + items + '</tbody></table></div>' +
+            '<h3>المنتجات</h3><div class="table-wrap"><table><thead><tr><th scope="col">العطر</th><th scope="col">الحجم</th><th scope="col">الكمية</th><th scope="col">الإجمالي</th></tr></thead><tbody>' + items + '</tbody></table></div>' +
             '<div class="order-detail-grid"><p><strong>الإجمالي الفرعي:</strong> ' + fmt(o.subtotal) + '</p><p><strong>كود الخصم:</strong> ' + esc(o.discountCode || "—") + '</p><p><strong>قيمة الخصم:</strong> ' + fmt(o.discountAmount) + '</p><p><strong>الشحن:</strong> ' + fmt(o.shippingFee) + '</p><p><strong>الإجمالي:</strong> ' + fmt(o.total) + '</p></div>' +
             '<h3>ملاحظات العميل</h3><p>' + esc(o.notes || "لا توجد ملاحظات.") + '</p><h3>رسالة بطاقة الإهداء</h3><p>' + esc(o.giftMessage || (o.isGift ? "لم يكتب العميل رسالة." : "ليس طلب هدية.")) + '</p>' +
             '<h3>سجل الحالة</h3><ol class="order-history">' + (history || "<li>لا يوجد سجل سابق.</li>") + '</ol>' +
             '<h3>ملاحظات داخلية</h3><ul class="order-history">' + (notes || "<li>لا توجد ملاحظات داخلية.</li>") + '</ul>' +
             '<form id="order-internal-note-form" class="order-note-form"><label class="field"><span>إضافة ملاحظة داخلية</span><textarea name="note" rows="3" required maxlength="2000"></textarea></label><button class="btn btn-primary" type="submit">حفظ الملاحظة</button><p id="order-note-feedback" role="status"></p></form></section>';
-          modal.hidden = false;
-          document.getElementById("order-detail-close").addEventListener("click", () => { modal.hidden = true; });
-          modal.onclick = (event) => { if (event.target === modal) modal.hidden = true; };
+          openAccessibleDialog(modal, modal.querySelector("[role=dialog]"), document.getElementById("order-detail-close"), opener);
+          document.getElementById("order-detail-close").onclick = () => dismissAccessibleDialog(modal, opener);
           document.getElementById("order-internal-note-form").addEventListener("submit", async (event) => {
             event.preventDefault(); const form = event.currentTarget; const button = form.querySelector("button"); const feedback = document.getElementById("order-note-feedback");
             button.disabled = true; feedback.textContent = "جارٍ الحفظ…";
@@ -727,7 +760,7 @@
         const customers = result.customers || [];
         tabContent.innerHTML = '<form id="customers-search" class="panel-form customers-search"><label class="field"><span>البحث بالاسم أو الهاتف</span><input name="q" value="' + esc(query) + '" placeholder="اسم العميل أو رقم الهاتف"></label><button class="btn btn-primary" type="submit">بحث</button></form>' +
           '<p class="dashboard-panel-note">إجمالي العملاء: ' + Number(result.total || 0).toLocaleString("ar-EG") + '</p>' +
-          (customers.length ? '<div class="table-wrap"><table><thead><tr><th>العميل</th><th>الهاتف</th><th>عدد الطلبات</th><th>إجمالي المشتريات</th><th>آخر طلب</th><th>السجل</th></tr></thead><tbody>' +
+          (customers.length ? '<div class="table-wrap"><table><thead><tr><th scope="col">العميل</th><th scope="col">الهاتف</th><th scope="col">عدد الطلبات</th><th scope="col">إجمالي المشتريات</th><th scope="col">آخر طلب</th><th scope="col">السجل</th></tr></thead><tbody>' +
             customers.map((customer) => '<tr><td><strong>' + esc(customer.name) + '</strong></td><td dir="ltr">' + esc(customer.phone) + '</td><td>' + customer.ordersCount + '</td><td>' + fmt(customer.totalSpent) + '</td><td>' + fmtDate(customer.lastOrder) + '</td><td><button class="btn btn-ghost" type="button" data-customer-details="' + esc(customer.phone) + '">عرض الطلبات</button></td></tr>').join("") +
             '</tbody></table></div>' : '<div class="dashboard-empty">لا توجد نتائج مطابقة.</div>') +
           '<nav class="orders-pagination"><button type="button" class="btn btn-ghost" id="customers-prev" ' + (page <= 1 ? "disabled" : "") + '>السابق</button><span>صفحة ' + page + ' من ' + Math.max(1, result.pages || 1) + '</span><button type="button" class="btn btn-ghost" id="customers-next" ' + (page >= (result.pages || 1) ? "disabled" : "") + '>التالي</button></nav>';
@@ -738,6 +771,7 @@
       }
 
       async function openCustomerDetail(phone) {
+        const opener = document.activeElement;
         try {
           const result = await api("/api/admin/customers/" + encodeURIComponent(phone));
           const customer = result.customer;
@@ -747,8 +781,8 @@
             '<p>عدد الطلبات: ' + customer.ordersCount + ' · إجمالي المشتريات: ' + fmt(customer.totalSpent) + '</p><div class="customer-order-list">' +
             customer.orders.map((o) => '<article class="order-card"><div class="order-card-head"><strong>طلب #' + o.id + '</strong><span class="status-badge status-' + esc(o.status) + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span></div><span>' + fmt(o.total) + ' · ' + fmtDate(o.createdAt) + '</span><button type="button" class="btn btn-ghost" data-customer-order="' + o.id + '">تفاصيل الطلب</button></article>').join("") +
             '</div></section>';
-          modal.hidden = false;
-          document.getElementById("customer-detail-close").addEventListener("click", () => { modal.hidden = true; });
+          openAccessibleDialog(modal, modal.querySelector("[role=dialog]"), document.getElementById("customer-detail-close"), opener);
+          document.getElementById("customer-detail-close").onclick = () => dismissAccessibleDialog(modal, opener);
           modal.querySelectorAll("[data-customer-order]").forEach((button) => button.addEventListener("click", () => openOrderDetail(button.dataset.customerOrder)));
         } catch (err) { if (err.message !== "Unauthorized") alert(err.message || "تعذّر تحميل سجل العميل."); }
       }
@@ -801,7 +835,7 @@
           </form>
           <div class="product-cards">${cachedProducts.map((p) => '<article class="order-card"><div class="order-card-head"><strong>' + esc(p.name) + '</strong><span class="status-badge ' + (p.archived ? 'status-cancelled' : 'status-delivered') + '">' + (p.archived ? 'مخفي' : 'ظاهر') + '</span></div><span>' + esc(p.family) + ' · ' + fmt(p.prices["50"]) + ' / ' + fmt(p.prices["100"]) + '</span><div class="order-card-meta"><span>المخزون: ' + p.stock + '</span><span>' + (p.featured ? 'منتج مميز' : '') + '</span></div><div class="table-actions"><button type="button" class="btn btn-ghost" data-edit-prod="' + esc(p.id) + '">تعديل</button><button type="button" class="btn btn-ghost" data-archive-prod="' + esc(p.id) + '" data-archived="' + (p.archived ? '1' : '0') + '">' + (p.archived ? 'إظهار' : 'إخفاء') + '</button></div></article>').join("")}</div>
           <div class="table-wrap"><table>
-            <thead><tr><th>الصورة</th><th>العطر</th><th>الفئة</th><th>50 مل</th><th>100 مل</th><th>المخزون</th><th>إجراء</th></tr></thead>
+            <thead><tr><th scope="col">الصورة</th><th scope="col">العطر</th><th scope="col">الفئة</th><th scope="col">50 مل</th><th scope="col">100 مل</th><th scope="col">المخزون</th><th scope="col">إجراء</th></tr></thead>
             <tbody>${cachedProducts.map((p) => `
               <tr>
                 <td><img src="${esc(p.image)}" alt="${esc(p.name)}" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid var(--line);" /></td>
@@ -882,7 +916,8 @@
             editForm.heartNotes.value = p.pyramid.heart || "";
             editForm.baseNotes.value = p.pyramid.base || "";
             editForm.imageFile.value = "";
-            editBackdrop.hidden = false;
+            editDialogOpener = document.activeElement;
+            openAccessibleDialog(editBackdrop, editBackdrop.querySelector(".edit-modal"), document.getElementById("edit-close"), editDialogOpener);
           });
         });
 
@@ -920,15 +955,15 @@
           if (uploaded) payload.image = uploaded;
           await api(`/api/admin/products/${f.id.value}`, { method: "PATCH", body: JSON.stringify(payload) });
           feedback.textContent = "تم حفظ بيانات العطر ✓"; feedback.className = "form-feedback full is-success";
-          editBackdrop.hidden = true;
+          dismissAccessibleDialog(editBackdrop, editDialogOpener);
           await renderProducts();
         } catch (err) {
           if (err.message !== "Unauthorized") { feedback.textContent = err.message || "تعذّر حفظ التعديلات."; feedback.className = "form-feedback full is-error"; }
         } finally { button.disabled = false; }
       });
       enhanceFilePickers(editForm);
-      document.getElementById("edit-close").addEventListener("click", () => (editBackdrop.hidden = true));
-      document.getElementById("edit-cancel").addEventListener("click", () => (editBackdrop.hidden = true));
+      document.getElementById("edit-close").addEventListener("click", () => dismissAccessibleDialog(editBackdrop, editDialogOpener));
+      document.getElementById("edit-cancel").addEventListener("click", () => dismissAccessibleDialog(editBackdrop, editDialogOpener));
 
       async function renderCoupons() {
         const { coupons } = await api("/api/admin/coupons");
@@ -938,7 +973,7 @@
           '<label class="field"><span>تاريخ الانتهاء (اختياري)</span><input name="expiresAt" type="date"></label>' +
           '<label class="field"><span>حد الاستخدام (0 = بلا حد)</span><input name="usageLimit" type="number" min="0" value="0"></label>' +
           '<button type="submit" class="btn btn-primary">حفظ الكود</button></form>' +
-          '<div class="table-wrap"><table><thead><tr><th>الكود</th><th>الخصم</th><th>الاستخدام</th><th>حد الاستخدام</th><th>الانتهاء</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>' +
+          '<div class="table-wrap"><table><thead><tr><th scope="col">الكود</th><th scope="col">الخصم</th><th scope="col">الاستخدام</th><th scope="col">حد الاستخدام</th><th scope="col">الانتهاء</th><th scope="col">الحالة</th><th scope="col">إجراء</th></tr></thead><tbody>' +
           (coupons.length ? coupons.map((coupon) => '<tr><td><strong dir="ltr">' + esc(coupon.code) + '</strong></td><td>' + coupon.percent + '%</td><td>' + coupon.usedCount + '</td><td><input type="number" min="0" value="' + coupon.usageLimit + '" data-coupon-limit style="width:76px"></td><td><input type="date" value="' + esc((coupon.expiresAt || "").slice(0,10)) + '" data-coupon-expiry style="width:132px"></td><td><span class="status-badge ' + (coupon.active ? "status-delivered" : "status-cancelled") + '">' + (coupon.active ? "مفعّل" : "متوقف") + '</span></td><td><div class="table-actions"><button type="button" class="btn btn-ghost" data-save-coupon="' + esc(coupon.code) + '">حفظ</button><button type="button" class="btn btn-ghost" data-toggle-coupon="' + esc(coupon.code) + '" data-active="' + (coupon.active ? "1" : "0") + '">' + (coupon.active ? "إيقاف" : "تفعيل") + '</button><button type="button" class="btn btn-ghost" data-del-coupon="' + esc(coupon.code) + '">حذف</button></div></td></tr>').join("") : '<tr><td colspan="7" class="dashboard-empty">لا توجد أكواد خصم.</td></tr>') +
           '</tbody></table></div>';
         document.getElementById("add-coupon-form").addEventListener("submit", async (event) => {
@@ -999,7 +1034,7 @@
         const { reviews } = await api("/api/admin/reviews");
         tabContent.innerHTML = `
           <div class="table-wrap"><table>
-            <thead><tr><th>#</th><th>العطر</th><th>الكاتب</th><th>التقييم</th><th>التعليق</th><th>إجراء</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">العطر</th><th scope="col">الكاتب</th><th scope="col">التقييم</th><th scope="col">التعليق</th><th scope="col">إجراء</th></tr></thead>
             <tbody>${reviews.length ? reviews.map((r) => `
               <tr>
                 <td>${r.id}</td>
@@ -1034,7 +1069,7 @@
           ).join("");
           tabContent.innerHTML =
             "<p style='margin:0 0 12px;color:var(--ink-muted);font-size:.84rem;'>آخر 200 حدث أمني. تُحذف السجلات تلقائياً بعد 180 يوماً.</p>" +
-            "<div class='table-wrap'><table style='min-width:780px;'><thead><tr><th>الحدث</th><th>الحساب</th><th>عنوان IP</th><th>المتصفح والجهاز</th><th>التوقيت</th></tr></thead>" +
+            "<div class='table-wrap'><table style='min-width:780px;'><thead><tr><th scope="col">الحدث</th><th scope="col">الحساب</th><th scope="col">عنوان IP</th><th scope="col">المتصفح والجهاز</th><th scope="col">التوقيت</th></tr></thead>" +
             "<tbody>" + (rows || "<tr><td colspan='5' style='text-align:center;color:var(--ink-muted);'>لا توجد أحداث مسجلة بعد.</td></tr>") + "</tbody></table></div>";
         } catch (error) {
           if (error.message !== "Unauthorized") {
@@ -1132,7 +1167,7 @@
       async function renderNewsletter() {
         const { subscribers } = await api("/api/admin/newsletter");
         tabContent.innerHTML = (subscribers.length ? '<div style="display:flex;justify-content:flex-end;margin-bottom:12px;"><button type="button" class="btn btn-ghost" id="export-nl-csv">تصدير CSV (Excel)</button></div>' : "") +
-          '<div class="table-wrap"><table><thead><tr><th>#</th><th>البريد الإلكتروني</th><th>تاريخ الاشتراك</th><th>إجراء</th></tr></thead><tbody>' +
+          '<div class="table-wrap"><table><thead><tr><th scope="col">#</th><th scope="col">البريد الإلكتروني</th><th scope="col">تاريخ الاشتراك</th><th scope="col">إجراء</th></tr></thead><tbody>' +
           (subscribers.length ? subscribers.map((subscriber) => '<tr><td>' + subscriber.id + '</td><td dir="ltr">' + esc(subscriber.email) + '</td><td>' + fmtDate(subscriber.createdAt) + '</td><td><button type="button" class="btn btn-ghost" data-del-subscriber="' + subscriber.id + '">إزالة</button></td></tr>').join("") :
             '<tr><td colspan="4" class="dashboard-empty">لا يوجد مشتركون بعد.</td></tr>') + '</tbody></table></div>';
         const exp = document.getElementById("export-nl-csv");
