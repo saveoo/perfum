@@ -571,6 +571,39 @@ class SajaHandler(BaseHTTPRequestHandler):
             ).fetchone()
             return row is not None
 
+    def current_customer(self, conn: sqlite3.Connection):
+        token = ""
+        for part in self.headers.get("Cookie", "").split(";"):
+            key, sep, value = part.strip().partition("=")
+            if sep and key == USER_SESSION_COOKIE:
+                token = value.strip()
+                break
+        if not token or len(token) > 128:
+            return None
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        return conn.execute(
+            """SELECT u.id, u.name, u.email
+               FROM customer_sessions s JOIN users u ON u.id = s.user_id
+               WHERE s.token_hash = ? AND s.expires_at > ?""",
+            (token_hash, utc_now()),
+        ).fetchone()
+
+    def customer_cookie(self, token: str, max_age: int) -> str:
+        secure = self.headers.get("X-Forwarded-Proto", "").lower() == "https" or self.headers.get("Origin", "").lower().startswith("https://")
+        value = f"{USER_SESSION_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}"
+        return value + ("; Secure" if secure else "")
+
+    def auth_rate_limited(self, key: str) -> bool:
+        now = time.time()
+        with _LOGIN_LOCK:
+            attempts = [t for t in _FAILED_USER_LOGINS.get(key, []) if now - t < LOGIN_WINDOW_SEC]
+            _FAILED_USER_LOGINS[key] = attempts
+            return len(attempts) >= LOGIN_MAX_FAILS
+
+    def record_auth_failure(self, key: str) -> None:
+        with _LOGIN_LOCK:
+            _FAILED_USER_LOGINS.setdefault(key, []).append(time.time())
+
     def require_admin(self) -> bool:
         if not self.is_admin():
             self.send_json({"error": "غير مصرح — يرجى تسجيل الدخول أولاً."}, 401)
@@ -583,6 +616,12 @@ class SajaHandler(BaseHTTPRequestHandler):
         path = unquote(parsed.path)
         qs = parse_qs(parsed.query)
 
+        if path == "/api/auth/me":
+            with get_conn() as conn:
+                user = self.current_customer(conn)
+            return self.send_json({"user": dict(user) if user else None})
+        if path == "/api/account/orders":
+            return self.handle_customer_orders()
         if path == "/api/products":
             return self.handle_list_products(qs)
         if path == "/api/settings":
@@ -625,6 +664,12 @@ class SajaHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = unquote(urlparse(self.path).path)
+        if path == "/api/auth/register":
+            return self.handle_customer_register()
+        if path == "/api/auth/login":
+            return self.handle_customer_login()
+        if path == "/api/auth/logout":
+            return self.handle_customer_logout()
         if path == "/api/orders":
             return self.handle_create_order()
         if path == "/api/coupons/validate":
