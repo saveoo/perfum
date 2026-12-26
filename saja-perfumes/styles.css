@@ -2027,7 +2027,7 @@ button {
 }
 
 
-/* Account access control — shared, animated header state */
+/* Shared account trigger — mirrors the cart control for guests */
 .account-action-slot {
   width: 132px;
   min-width: 132px;
@@ -2036,80 +2036,125 @@ button {
   justify-content: center;
   flex: 0 0 132px;
 }
-.account-trigger {
-  position: relative;
+.account-trigger.cart-trigger {
+  box-sizing: border-box;
   width: 100%;
+  height: 38px;
   min-height: 38px;
-  padding: 8px 14px;
-  display: inline-flex;
-  align-items: center;
+  padding: 8px 14px 8px 12px;
   justify-content: center;
   gap: 8px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
   color: var(--ink);
   text-decoration: none;
-  font: 500 .9rem/1.2 var(--font-ui);
   white-space: nowrap;
-  transition: width 420ms cubic-bezier(.22,1,.36,1), min-height 420ms cubic-bezier(.22,1,.36,1), padding 420ms cubic-bezier(.22,1,.36,1),
-              border-color 420ms cubic-bezier(.22,1,.36,1), background-color 420ms cubic-bezier(.22,1,.36,1),
-              color 420ms cubic-bezier(.22,1,.36,1),
-              transform 180ms ease-out;
+  transition: width 380ms cubic-bezier(.22,1,.36,1),
+    height 380ms cubic-bezier(.22,1,.36,1),
+    padding 380ms cubic-bezier(.22,1,.36,1),
+    border-color 220ms ease, background-color 220ms ease,
+    transform 180ms ease;
 }
-.account-trigger[aria-busy="true"] { visibility: hidden; }
-.account-trigger:active { transform: scale(.96); }
-.account-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .account-trigger-label {
   display: inline-block;
   max-width: 110px;
+  overflow: hidden;
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 260ms ease, transform 420ms cubic-bezier(.22,1,.36,1), max-width 420ms cubic-bezier(.22,1,.36,1);
+  transition: max-width 360ms cubic-bezier(.22,1,.36,1),
+    opacity 220ms ease, transform 360ms cubic-bezier(.22,1,.36,1);
 }
 .account-trigger-icon {
-  width: 0;
-  height: 20px;
   display: inline-flex;
+  width: 0;
+  height: 22px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   opacity: 0;
-  transform: scale(.72) rotate(-8deg);
-  transition: width 420ms cubic-bezier(.22,1,.36,1),
-              opacity 260ms ease 80ms,
-              transform 500ms cubic-bezier(.22,1,.36,1);
+  transform: scale(.72);
+  transition: width 360ms cubic-bezier(.22,1,.36,1),
+    opacity 220ms ease 60ms, transform 360ms cubic-bezier(.22,1,.36,1);
 }
-.account-trigger-icon svg { width: 20px; height: 20px; flex: 0 0 20px; }
+.account-trigger-icon svg { display: block; width: 20px; height: 20px; flex: 0 0 20px; }
 .account-trigger.is-authenticated {
-  width: 44px;
-  min-height: 44px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
   padding: 0;
-  border-color: var(--line);
   border-radius: 50%;
-  background: var(--surface);
 }
 .account-trigger.is-authenticated .account-trigger-label {
   max-width: 0;
   opacity: 0;
-  transform: translateY(-7px);
+  transform: translateY(-6px);
 }
 .account-trigger.is-authenticated .account-trigger-icon {
   width: 22px;
   height: 22px;
   opacity: 1;
-  transform: scale(1) rotate(0);
+  transform: scale(1);
+}
+.account-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 @media (hover: hover) {
   .account-trigger:hover { border-color: var(--accent); }
-  .account-trigger.is-authenticated:hover {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-  }
+  .account-trigger.is-authenticated:hover { background: var(--accent-soft); }
 }
-.header-actions { display: inline-flex; align-items: center; gap: 10px; }
+@media (max-width: 780px) {
+  .account-action-slot { width: 116px; min-width: 116px; flex-basis: 116px; }
+  .header-actions { display: inline-flex; align-items: center; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-trigger, .account-trigger * { transition: none !important; }
+}
+
 .account-shell { max-width: 760px; }
+
+.account-profile-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: clamp(20px, 3vw, 30px);
+  background: linear-gradient(135deg, var(--surface) 0%, var(--bg) 100%);
+}
+.account-profile-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.account-profile-avatar {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  font: 500 1.45rem/1 var(--font-display);
+}
+.account-profile-copy { min-width: 0; }
+.account-profile-copy h2 { margin: 0 0 5px; overflow-wrap: anywhere; }
+.account-profile-copy p { margin: 0; overflow-wrap: anywhere; }
+.account-profile-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.account-profile-actions .btn { white-space: nowrap; }
+.account-orders-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.account-orders-heading h2 { margin: 0; }
+.account-orders-empty {
+  padding: 28px 18px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+.account-orders-empty p { margin: 0 0 14px; color: var(--ink-muted); }
+@media (max-width: 640px) {
+  .account-profile-card { align-items: flex-start; flex-direction: column; }
+  .account-profile-actions { width: 100%; }
+  .account-profile-actions .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-profile-card { animation: none !important; }
+}
+
 .account-auth-panel {
   position: relative;
   max-width: 590px;
