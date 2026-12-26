@@ -8,7 +8,7 @@
   try {
     visitorId = localStorage.getItem("saja_visitor_id") || "";
     if (!/^[0-9a-f-]{36}$/i.test(visitorId)) {
-      visitorId = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) => value.toString(16).padStart(2, "0")).join("");
+      visitorId = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => { const random = crypto.getRandomValues(new Uint8Array(1))[0] % 16; return (character === "x" ? random : (random & 3) | 8).toString(16); });
       localStorage.setItem("saja_visitor_id", visitorId);
     }
   } catch { return; }
