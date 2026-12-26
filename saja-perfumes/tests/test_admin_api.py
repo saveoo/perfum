@@ -177,6 +177,8 @@ class AdminSecurityTests(unittest.TestCase):
         self.assertEqual(server.admin_permission_for_request("/api/admin/orders/5", "PATCH"), "orders.write")
         self.assertEqual(server.admin_permission_for_request("/api/admin/staff", "GET"), "owner.only")
         self.assertEqual(server.admin_permission_for_request("/api/admin/reports", "GET"), "reports.read")
+        self.assertEqual(server.admin_permission_for_request("/api/admin/unmapped", "GET"), "owner.only")
+        self.assertIsNone(server.admin_permission_for_request("/api/admin/me", "GET"))
     def test_analytics_tables_exist_and_collection_is_disabled_by_default(self):
         with server.get_conn() as conn:
             tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
