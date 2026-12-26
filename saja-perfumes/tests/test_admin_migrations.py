@@ -121,6 +121,17 @@ class AdminMigrationTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM orders WHERE id = 41").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM order_status_history WHERE order_id = 41").fetchone()[0], 1)
 
+    def test_product_archive_column_preserves_catalog_rows(self):
+        server.init_db()
+        with server.get_conn() as conn:
+            product = conn.execute("SELECT id, archived FROM products WHERE id = 'saja-oud'").fetchone()
+            self.assertIsNotNone(product)
+            self.assertEqual(product["archived"], 0)
+            conn.execute("UPDATE products SET archived = 1 WHERE id = ?", (product["id"],))
+            archived = conn.execute("SELECT id, archived FROM products WHERE id = ?", (product["id"],)).fetchone()
+        self.assertEqual(archived["id"], "saja-oud")
+        self.assertEqual(archived["archived"], 1)
+
 
 class CouponEligibilityTests(unittest.TestCase):
     def test_coupon_requires_active_unexpired_and_remaining_uses(self):
