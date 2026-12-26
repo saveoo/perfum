@@ -1138,6 +1138,34 @@
         }
       }
 
+      async function renderStaff() {
+        const result = await api("/api/admin/staff");
+        const roles = (result.roles || []).map((role) => `<option value="${esc(role.id)}">${esc(role.label)}</option>`).join("");
+        const rows = (result.staff || []).map((person) => `<tr><td>${esc(person.name)}</td><td dir="ltr">${esc(person.username)}</td><td>${esc(person.roleLabel)}</td><td>${person.twoFactorEnabled ? "مفعّل" : "بانتظار أول دخول"}</td><td>${person.active ? "نشط" : "موقوف"}</td><td><button class="btn btn-ghost" type="button" data-toggle-staff="${person.id}" data-active="${person.active ? "1" : "0"}">${person.active ? "إيقاف" : "تفعيل"}</button></td></tr>`).join("");
+        tabContent.innerHTML = `<section class="dashboard-panel"><h2>إضافة موظف</h2><p class="dashboard-panel-note">لكل موظف حساب مستقل ودور محدد. التحقق بخطوتين إلزامي للموظفين.</p><form id="staff-create-form" class="settings-grid"><label class="field"><span>اسم الموظف</span><input name="name" required maxlength="80"></label><label class="field"><span>اسم المستخدم</span><input name="username" required minlength="3" maxlength="40" dir="ltr" autocomplete="off"></label><label class="field"><span>كلمة مرور مؤقتة (12 حرفاً على الأقل)</span><input name="password" type="password" required minlength="12" autocomplete="new-password"></label><label class="field"><span>الصلاحية</span><select name="role">${roles}</select></label><button class="btn btn-primary" type="submit">إنشاء الحساب</button></form><p id="staff-create-feedback" class="dashboard-panel-note" role="status"></p></section><section class="dashboard-panel"><h2>حسابات الموظفين</h2><div class="table-wrap"><table><thead><tr><th scope="col">الاسم</th><th scope="col">المستخدم</th><th scope="col">الدور</th><th scope="col">التحقق الثنائي</th><th scope="col">الحالة</th><th scope="col">إجراء</th></tr></thead><tbody>${rows || "<tr><td colspan='6'>لا توجد حسابات موظفين.</td></tr>"}</tbody></table></div></section><section class="dashboard-panel"><h2>التحقق بخطوتين لحساب المالك</h2><p class="dashboard-panel-note">يمكنك ربط حساب المالك بتطبيق مصادقة أيضاً. بعد التفعيل سيُطلب الرمز عند كل دخول.</p><button type="button" class="btn btn-ghost" id="owner-2fa-setup">إعداد التحقق بخطوتين</button><div id="owner-2fa-box" hidden></div></section>`;
+        document.getElementById("staff-create-form").addEventListener("submit", async (event) => {
+          event.preventDefault(); const form = event.currentTarget; const feedback = document.getElementById("staff-create-feedback");
+          const payload = Object.fromEntries(new FormData(form).entries());
+          try { const created = await api("/api/admin/staff", { method: "POST", body: JSON.stringify(payload) }); feedback.textContent = `تم إنشاء الحساب ${created.username}. سر التحقق لمرة واحدة: ${created.totpSecret} — أضفه إلى تطبيق المصادقة لدى الموظف الآن.`; form.reset(); await renderStaff(); const box = document.getElementById("staff-create-feedback"); box.textContent = feedback.textContent; }
+          catch (error) { feedback.textContent = error.message || "تعذّر إنشاء الحساب."; }
+        });
+        tabContent.querySelectorAll("[data-toggle-staff]").forEach((button) => button.addEventListener("click", async () => {
+          button.disabled = true; try { await api(`/api/admin/staff/${button.dataset.toggleStaff}`, { method: "PATCH", body: JSON.stringify({ active: button.dataset.active !== "1" }) }); await renderStaff(); }
+          catch (error) { button.disabled = false; alert(error.message || "تعذّر تحديث الموظف."); }
+        }));
+        document.getElementById("owner-2fa-setup").addEventListener("click", async () => {
+          const box = document.getElementById("owner-2fa-box");
+          try { const setup = await api("/api/admin/2fa/setup", { method: "POST", body: "{}" }); box.hidden = false; box.innerHTML = `<p>أدخل هذا السر يدوياً في تطبيق المصادقة:</p><code dir="ltr" style="display:block;overflow-wrap:anywhere;">${esc(setup.secret)}</code><p class="dashboard-panel-note">${esc(setup.otpauthUri)}</p><form id="owner-2fa-verify"><label class="field"><span>رمز التحقق الحالي</span><input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label><button class="btn btn-primary" type="submit">تأكيد التفعيل</button></form><p id="owner-2fa-feedback" role="status"></p>`;
+            document.getElementById("owner-2fa-verify").addEventListener("submit", async (event) => { event.preventDefault(); const code = new FormData(event.currentTarget).get("code"); try { await api("/api/admin/2fa/verify", { method: "POST", body: JSON.stringify({ code }) }); document.getElementById("owner-2fa-feedback").textContent = "تم تفعيل التحقق بخطوتين. استخدم الرمز في تسجيل الدخول القادم."; } catch (error) { document.getElementById("owner-2fa-feedback").textContent = error.message; } });
+          } catch (error) { box.hidden = false; box.textContent = error.message || "تعذّر إعداد التحقق بخطوتين."; }
+        });
+      }
+
+      async function renderAuditLog() {
+        const result = await api("/api/admin/audit-log");
+        const rows = (result.events || []).map((event) => `<tr><td>${esc(event.actor)}</td><td>${esc(event.role)}</td><td>${esc(event.action)}</td><td dir="ltr">${esc(event.target)}</td><td>${esc(fmtDate(event.createdAt))}</td></tr>`).join("");
+        tabContent.innerHTML = `<section class="dashboard-panel"><h2>سجل تعديلات الإدارة</h2><p class="dashboard-panel-note">يسجل محاولات التغيير الإدارية مع اسم المنفذ ودوره والمسار المستهدف، دون نسخ كلمات المرور أو محتويات النماذج.</p><div class="table-wrap"><table><thead><tr><th scope="col">المنفذ</th><th scope="col">الدور</th><th scope="col">العملية</th><th scope="col">المسار</th><th scope="col">التوقيت</th></tr></thead><tbody>${rows || "<tr><td colspan='5'>لا توجد أحداث بعد.</td></tr>"}</tbody></table></div></section>`;
+      }
       async function renderSettings() {
         const res = await fetch("/api/settings");
         const { settings: s } = await res.json();
