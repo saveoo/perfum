@@ -526,70 +526,125 @@
         document.getElementById("admin-nav-backdrop").hidden = true;
       }
 
-      async function renderOrders() {
-        const { orders } = await api("/api/admin/orders");
-        if (!orders.length) {
-          tabContent.innerHTML = `<div class="table-wrap" style="padding:28px; text-align:center; color:var(--ink-muted);">لا توجد طلبات بعد.</div>`;
-          return;
-        }
-        tabContent.innerHTML = `
-          <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
-            <button type="button" class="btn btn-ghost" id="export-orders-csv" style="min-height:38px; padding-inline:14px; font-size:0.86rem;">تصدير CSV (Excel)</button>
-          </div>
-          <div class="order-cards">${orders.map((o) => `
-            <article class="order-card">
-              <div class="order-card-head"><strong>طلب #${o.id}</strong><span class="status-badge status-${esc(o.status)}">${esc(STATUS_LABELS[o.status] || o.status)}</span></div>
-              <div><strong>${esc(o.name)}</strong><br><span style="direction:ltr;display:inline-block;color:var(--ink-muted)">${esc(o.phone)}</span></div>
-              <div class="order-card-meta"><span class="order-card-total">${fmt(o.total)}</span><span>${esc(o.governorate)}</span></div>
-              <label class="field"><span>حالة الطلب</span><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k,v]) => `<option value="${k}" ${o.status===k?"selected":""}>${v}</option>`).join("")}</select></label>
-              <div class="order-card-actions"><button type="button" class="btn btn-ghost" data-print-order="${o.id}">طباعة الفاتورة</button><small>${fmtDate(o.createdAt)}</small></div>
-            </article>`).join("")}</div>
-          <div class="table-wrap order-table"><table>
-            <thead><tr><th>#</th><th>العميل</th><th>العنوان</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>فاتورة</th><th>التاريخ</th></tr></thead>
-            <tbody>${orders.map((o) => `
-              <tr>
-                <td>#${o.id}</td>
-                <td><strong>${esc(o.name)}</strong><br/><span style="color:var(--ink-muted); direction:ltr; display:inline-block;">${esc(o.phone)}</span></td>
-                <td>${esc(o.governorate)}<br/><small style="color:var(--ink-muted);">${esc(o.address)}</small></td>
-                <td>${o.items.map((i) => `${esc(i.name)} (${i.size} مل × ${i.qty})`).join("<br/>")}</td>
-                <td><strong>${fmt(o.total)}</strong>${o.discountAmount ? `<br/><small style="color:var(--success);">خصم ${esc(o.discountCode)}: −${fmt(o.discountAmount)}</small>` : ""}<br/><small style="color:var(--ink-muted);">شحن: ${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</small></td>
-                <td><span class="status-badge status-${esc(o.status)}" data-status-badge="${o.id}">${esc(STATUS_LABELS[o.status] || o.status)}</span><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
-                <td><button type="button" class="btn btn-ghost" data-print-order="${o.id}" style="min-height:34px; padding-inline:10px; font-size:0.82rem;">طباعة</button></td>
-                <td style="font-size:0.82rem; color:var(--ink-muted);">${fmtDate(o.createdAt)}</td>
-              </tr>`).join("")}
-            </tbody>
-          </table></div>`;
-        document.getElementById("export-orders-csv").addEventListener("click", () => {
-          downloadCsv(
-            "saja-orders.csv",
-            ["رقم الطلب", "العميل", "الموبايل", "المحافظة", "العنوان", "المنتجات", "الفرعي", "الخصم", "الشحن", "الإجمالي", "الحالة", "التاريخ"],
-            orders.map((o) => [o.id, o.name, o.phone, o.governorate, o.address, o.items.map((i) => `${esc(i.name)} (${i.size}مل × ${i.qty})`).join(" | "), o.subtotal, o.discountAmount, o.shippingFee, o.total, STATUS_LABELS[o.status] || o.status, o.createdAt])
-          );
+      async function renderOrders(page = orderPage) {
+        orderPage = page;
+        const params = new URLSearchParams({ page: String(page), limit: "25", q: orderQuery, status: orderStatus, from: orderFrom, to: orderTo });
+        const result = await api("/api/admin/orders?" + params.toString());
+        const orders = result.orders || [];
+        const rowHtml = orders.map((o) => {
+          const items = (o.items || []).map((i) => esc(i.name) + " (" + esc(i.size) + " مل × " + esc(i.qty) + ")").join("<br>");
+          const statusOptions = Object.entries(STATUS_LABELS).map(([k,v]) => '<option value="' + k + '" ' + (o.status === k ? "selected" : "") + '>' + v + '</option>').join("");
+          return '<tr><td><button type="button" class="dashboard-link" data-order-detail="' + o.id + '">#' + o.id + '</button></td>' +
+            '<td><strong>' + esc(o.name) + '</strong><br><span dir="ltr">' + esc(o.phone) + '</span></td>' +
+            '<td>' + esc(o.governorate) + '<br><small>' + esc(o.address) + '</small></td><td>' + items + '</td>' +
+            '<td><strong>' + fmt(o.total) + '</strong></td><td><span class="status-badge status-' + esc(o.status) + '" data-status-badge="' + o.id + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span><select class="status-select" data-order-status="' + o.id + '">' + statusOptions + '</select></td>' +
+            '<td><button type="button" class="btn btn-ghost" data-order-detail="' + o.id + '">التفاصيل</button></td><td>' + fmtDate(o.createdAt) + '</td></tr>';
+        }).join("");
+        const cardHtml = orders.map((o) => {
+          const statusOptions = Object.entries(STATUS_LABELS).map(([k,v]) => '<option value="' + k + '" ' + (o.status === k ? "selected" : "") + '>' + v + '</option>').join("");
+          return '<article class="order-card"><div class="order-card-head"><button type="button" class="dashboard-link" data-order-detail="' + o.id + '">طلب #' + o.id + '</button><span class="status-badge status-' + esc(o.status) + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span></div>' +
+            '<strong>' + esc(o.name) + '</strong><span dir="ltr">' + esc(o.phone) + '</span><div class="order-card-meta"><strong class="order-card-total">' + fmt(o.total) + '</strong><span>' + esc(o.governorate) + '</span></div>' +
+            '<label class="field"><span>حالة الطلب</span><select class="status-select" data-order-status="' + o.id + '">' + statusOptions + '</select></label>' +
+            '<button type="button" class="btn btn-ghost" data-order-detail="' + o.id + '">عرض التفاصيل</button></article>';
+        }).join("");
+        tabContent.innerHTML = '<div class="orders-toolbar"><form id="orders-filter-form" class="panel-form orders-filter-form">' +
+          '<label class="field"><span>بحث برقم الطلب أو الاسم أو الهاتف</span><input name="q" value="' + esc(orderQuery) + '" placeholder="رقم الطلب أو اسم العميل أو الهاتف"></label>' +
+          '<label class="field"><span>الحالة</span><select name="status"><option value="all">كل الحالات</option>' + Object.entries(STATUS_LABELS).map(([k,v]) => '<option value="' + k + '" ' + (orderStatus === k ? "selected" : "") + '>' + v + '</option>').join("") + '</select></label>' +
+          '<label class="field"><span>من تاريخ</span><input type="date" name="from" value="' + esc(orderFrom) + '"></label>' +
+          '<label class="field"><span>إلى تاريخ</span><input type="date" name="to" value="' + esc(orderTo) + '"></label>' +
+          '<div class="orders-filter-actions"><button class="btn btn-primary" type="submit">تطبيق</button><button class="btn btn-ghost" type="button" id="orders-reset">مسح التصفية</button><button class="btn btn-ghost" type="button" id="export-orders-csv">تصدير النتائج</button></div></form></div>' +
+          '<p class="dashboard-panel-note" aria-live="polite">عدد النتائج: ' + Number(result.total || 0).toLocaleString("ar-EG") + '</p>' +
+          (orders.length ? '<div class="order-cards">' + cardHtml + '</div><div class="table-wrap order-table"><table><thead><tr><th>الطلب</th><th>العميل</th><th>العنوان</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>التفاصيل</th><th>التاريخ</th></tr></thead><tbody>' + rowHtml + '</tbody></table></div>' : '<div class="dashboard-empty">لا توجد طلبات تطابق البحث أو التصفية.</div>') +
+          '<nav class="orders-pagination" aria-label="صفحات الطلبات"><button type="button" class="btn btn-ghost" id="orders-prev" ' + (page <= 1 ? "disabled" : "") + '>السابق</button><span>صفحة ' + Number(result.page || page) + ' من ' + Math.max(1, Number(result.pages || 1)) + '</span><button type="button" class="btn btn-ghost" id="orders-next" ' + (page >= Number(result.pages || 1) ? "disabled" : "") + '>التالي</button></nav>';
+        document.getElementById("orders-filter-form").addEventListener("submit", (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          orderQuery = form.q.value.trim(); orderStatus = form.status.value; orderFrom = form.from.value; orderTo = form.to.value;
+          renderOrders(1).catch((err) => showInlineError(err));
         });
-        tabContent.querySelectorAll("[data-print-order]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const o = orders.find((x) => String(x.id) === btn.dataset.printOrder);
-            if (o) printInvoice(o);
-          });
+        document.getElementById("orders-reset").addEventListener("click", () => {
+          orderQuery = ""; orderStatus = "all"; orderFrom = ""; orderTo = ""; renderOrders(1).catch(showInlineError);
         });
+        document.getElementById("orders-prev").addEventListener("click", () => renderOrders(page - 1).catch(showInlineError));
+        document.getElementById("orders-next").addEventListener("click", () => renderOrders(page + 1).catch(showInlineError));
+        document.getElementById("export-orders-csv").addEventListener("click", async (event) => {
+          const button = event.currentTarget; button.disabled = true;
+          try {
+            const exportParams = new URLSearchParams({ q: orderQuery, status: orderStatus, from: orderFrom, to: orderTo });
+            const response = await fetch("/api/admin/orders/export?" + exportParams.toString(), { headers: { Authorization: "Bearer " + getToken() } });
+            if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || "تعذّر تصدير النتائج."); }
+            const blob = await response.blob(); const url = URL.createObjectURL(blob); const link = document.createElement("a");
+            link.href = url; link.download = "saja-orders.csv"; link.click(); URL.revokeObjectURL(url);
+          } catch (err) { alert(err.message || "تعذّر التصدير."); } finally { button.disabled = false; }
+        });
+        tabContent.querySelectorAll("[data-order-detail]").forEach((button) => button.addEventListener("click", () => openOrderDetail(button.dataset.orderDetail)));
+        bindOrderStatusSelects();
+      }
+
+      function showInlineError(error) {
+        const box = document.createElement("div"); box.className = "dashboard-error"; box.setAttribute("role", "alert");
+        box.textContent = "تعذّر تنفيذ العملية: " + (error.message || "خطأ غير معروف.");
+        tabContent.prepend(box);
+      }
+
+      function bindOrderStatusSelects() {
         tabContent.querySelectorAll("[data-order-status]").forEach((sel) => {
           sel.dataset.previousStatus = sel.value;
           sel.addEventListener("change", async () => {
-            const previous = sel.dataset.previousStatus;
-            const next = sel.value;
+            const previous = sel.dataset.previousStatus, next = sel.value;
             if (next === "cancelled" && !confirm("هل أنت متأكد من إلغاء هذا الطلب؟ سيُعاد المخزون إلى المتاح.")) { sel.value = previous; return; }
             sel.disabled = true;
             let feedback = sel.parentElement.querySelector(".order-status-feedback");
             if (!feedback) { feedback = document.createElement("small"); feedback.className = "order-status-feedback"; sel.insertAdjacentElement("afterend", feedback); }
             feedback.textContent = "جارٍ الحفظ…"; feedback.setAttribute("role", "status");
             try {
-              await api(`/api/admin/orders/${sel.dataset.orderStatus}`, { method: "PATCH", body: JSON.stringify({ status: next }) });
-              sel.dataset.previousStatus = next; tabContent.querySelectorAll(`[data-status-badge="${sel.dataset.orderStatus}"]`).forEach((badge) => { badge.className = `status-badge status-${next}`; badge.textContent = STATUS_LABELS[next] || next; }); feedback.textContent = "تم الحفظ ✓"; feedback.className = "order-status-feedback is-success"; loadSummary();
-            } catch (err) {
-              sel.value = previous; feedback.textContent = err.message === "Unauthorized" ? "انتهت الجلسة." : (err.message || "تعذّر حفظ الحالة."); feedback.className = "order-status-feedback is-error";
-            } finally { sel.disabled = false; }
+              await api("/api/admin/orders/" + sel.dataset.orderStatus, { method: "PATCH", body: JSON.stringify({ status: next }) });
+              sel.dataset.previousStatus = next;
+              tabContent.querySelectorAll('[data-status-badge="' + sel.dataset.orderStatus + '"]').forEach((badge) => { badge.className = "status-badge status-" + next; badge.textContent = STATUS_LABELS[next] || next; });
+              feedback.textContent = "تم الحفظ ✓"; feedback.className = "order-status-feedback is-success";
+              if (document.getElementById("order-detail-status")) document.getElementById("order-detail-status").textContent = STATUS_LABELS[next] || next;
+              loadSummary();
+            } catch (err) { sel.value = previous; feedback.textContent = err.message === "Unauthorized" ? "انتهت الجلسة." : (err.message || "تعذّر حفظ الحالة."); feedback.className = "order-status-feedback is-error"; }
+            finally { sel.disabled = false; }
           });
         });
+      }
+
+      async function openOrderDetail(orderId) {
+        try {
+          const result = await api("/api/admin/orders/" + encodeURIComponent(orderId));
+          const o = result.order;
+          let modal = document.getElementById("order-detail-backdrop");
+          if (!modal) {
+            modal = document.createElement("div"); modal.id = "order-detail-backdrop"; modal.className = "edit-backdrop";
+            document.body.append(modal);
+          }
+          const wa = "20" + String(o.phone || "").replace(/^0/, "");
+          const items = (o.items || []).map((item) => '<tr><td>' + esc(item.name) + '</td><td>' + esc(item.size) + ' مل</td><td>' + esc(item.qty) + '</td><td>' + fmt(item.lineTotal) + '</td></tr>').join("");
+          const history = (o.statusHistory || []).map((h) => '<li><strong>' + esc(STATUS_LABELS[h.newStatus] || h.newStatus) + '</strong><small>' + fmtDate(h.createdAt) + (h.note ? " · " + esc(h.note) : "") + '</small></li>').join("");
+          const notes = (o.internalNotes || []).map((n) => '<li><p>' + esc(n.note) + '</p><small>' + fmtDate(n.createdAt) + '</small></li>').join("");
+          modal.innerHTML = '<section class="edit-modal order-detail-modal" role="dialog" aria-modal="true" aria-labelledby="order-detail-title">' +
+            '<div class="order-detail-head"><div><h2 id="order-detail-title">تفاصيل الطلب #' + o.id + '</h2><span id="order-detail-status" class="status-badge status-' + esc(o.status) + '">' + esc(STATUS_LABELS[o.status] || o.status) + '</span></div><button type="button" class="icon-btn" id="order-detail-close" aria-label="إغلاق">×</button></div>' +
+            '<div class="order-detail-grid"><p><strong>العميل:</strong> ' + esc(o.name) + '</p><p><strong>الهاتف:</strong> <span dir="ltr">' + esc(o.phone) + '</span></p><p><strong>المحافظة:</strong> ' + esc(o.governorate) + '</p><p><strong>العنوان:</strong> ' + esc(o.address) + '</p><p><strong>التاريخ:</strong> ' + fmtDate(o.createdAt) + '</p><p><strong>حالة الهدية:</strong> ' + (o.isGift ? "نعم" : "لا") + '</p></div>' +
+            '<div class="order-detail-actions"><a class="btn btn-ghost" href="tel:' + encodeURIComponent(o.phone) + '">اتصال</a><a class="btn btn-ghost" target="_blank" rel="noopener" href="https://wa.me/' + encodeURIComponent(wa) + '">واتساب</a></div>' +
+            '<h3>المنتجات</h3><div class="table-wrap"><table><thead><tr><th>العطر</th><th>الحجم</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody>' + items + '</tbody></table></div>' +
+            '<div class="order-detail-grid"><p><strong>الإجمالي الفرعي:</strong> ' + fmt(o.subtotal) + '</p><p><strong>الخصم:</strong> ' + fmt(o.discountAmount) + '</p><p><strong>الشحن:</strong> ' + fmt(o.shippingFee) + '</p><p><strong>الإجمالي:</strong> ' + fmt(o.total) + '</p></div>' +
+            '<h3>ملاحظات العميل</h3><p>' + esc(o.notes || "لا توجد ملاحظات.") + '</p><h3>رسالة بطاقة الإهداء</h3><p>' + esc(o.giftMessage || (o.isGift ? "لم يكتب العميل رسالة." : "ليس طلب هدية.")) + '</p>' +
+            '<h3>سجل الحالة</h3><ol class="order-history">' + (history || "<li>لا يوجد سجل سابق.</li>") + '</ol>' +
+            '<h3>ملاحظات داخلية</h3><ul class="order-history">' + (notes || "<li>لا توجد ملاحظات داخلية.</li>") + '</ul>' +
+            '<form id="order-internal-note-form" class="order-note-form"><label class="field"><span>إضافة ملاحظة داخلية</span><textarea name="note" rows="3" required maxlength="2000"></textarea></label><button class="btn btn-primary" type="submit">حفظ الملاحظة</button><p id="order-note-feedback" role="status"></p></form></section>';
+          modal.hidden = false;
+          document.getElementById("order-detail-close").addEventListener("click", () => { modal.hidden = true; });
+          modal.addEventListener("click", (event) => { if (event.target === modal) modal.hidden = true; }, { once: true });
+          document.getElementById("order-internal-note-form").addEventListener("submit", async (event) => {
+            event.preventDefault(); const form = event.currentTarget; const button = form.querySelector("button"); const feedback = document.getElementById("order-note-feedback");
+            button.disabled = true; feedback.textContent = "جارٍ الحفظ…";
+            try { await api("/api/admin/orders/" + o.id + "/notes", { method: "POST", body: JSON.stringify({ note: form.note.value }) }); await openOrderDetail(o.id); }
+            catch (err) { feedback.textContent = err.message || "تعذّر حفظ الملاحظة."; }
+            finally { button.disabled = false; }
+          });
+          document.getElementById("order-detail-close").focus();
+        } catch (err) { if (err.message !== "Unauthorized") alert(err.message || "تعذّر تحميل تفاصيل الطلب."); }
       }
 
       async function renderProducts() {
