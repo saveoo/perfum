@@ -27,6 +27,7 @@
     .order-card { display:grid; gap:10px; padding:16px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); }
     .order-card-head,.order-card-meta,.order-card-actions { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
     .order-card-total { font-size:1.1rem; font-weight:700; }
+    .product-cards { display:none; gap:10px; }
     .status-badge { display:inline-flex; align-items:center; padding:4px 9px; border-radius:999px; font-size:.76rem; font-weight:700; white-space:nowrap; background:var(--surface-subtle); color:var(--ink); }
     .status-badge.status-new { background:#f5ead7; color:#79551e; }
     .status-badge.status-confirmed { background:#e7edf5; color:#365579; }
@@ -162,6 +163,8 @@
       .admin-nav-backdrop:not([hidden]) { display:block; position:fixed; inset:0; z-index:99; border:0; background:rgba(28,26,23,.42); }
       .table-wrap.order-table { display:none; }
       .order-cards { display:grid; gap:10px; }
+      .product-cards { display:grid; }
+      #tab-content:has(#add-prod-form) .product-list-panel { display:none; }
     }
     @media (prefers-reduced-motion:reduce) { .admin-sidebar { transition:none; } }
     @media (max-width:760px) { .dashboard-insights { grid-template-columns:1fr; } .dashboard-head { align-items:flex-start; flex-direction:column; } .dashboard-tools { width:100%; justify-content:space-between; } }
@@ -795,6 +798,7 @@
             <label class="field" style="grid-column: span 3;"><span>النوتات المختصرة</span><input name="shortNotes" placeholder="مسك، عنبر، صندل" /></label>
             <button type="submit" class="btn btn-primary" style="min-height:40px;">+ إضافة عطر</button>
           </form>
+          <div class="product-cards">${cachedProducts.map((p) => '<article class="order-card"><div class="order-card-head"><strong>' + esc(p.name) + '</strong><span class="status-badge ' + (p.archived ? 'status-cancelled' : 'status-delivered') + '">' + (p.archived ? 'مخفي' : 'ظاهر') + '</span></div><span>' + esc(p.family) + ' · ' + fmt(p.prices["50"]) + ' / ' + fmt(p.prices["100"]) + '</span><div class="order-card-meta"><span>المخزون: ' + p.stock + '</span><span>' + (p.featured ? 'منتج مميز' : '') + '</span></div><div class="table-actions"><button type="button" class="btn btn-ghost" data-edit-prod="' + esc(p.id) + '">تعديل</button><button type="button" class="btn btn-ghost" data-archive-prod="' + esc(p.id) + '" data-archived="' + (p.archived ? '1' : '0') + '">' + (p.archived ? 'إظهار' : 'إخفاء') + '</button></div></article>').join("")}</div>
           <div class="table-wrap"><table>
             <thead><tr><th>الصورة</th><th>العطر</th><th>الفئة</th><th>50 مل</th><th>100 مل</th><th>المخزون</th><th>إجراء</th></tr></thead>
             <tbody>${cachedProducts.map((p) => `
