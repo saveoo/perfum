@@ -897,6 +897,10 @@
       editForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const f = editForm;
+        const button = f.querySelector('button[type="submit"]');
+        let feedback = f.querySelector("[data-edit-feedback]");
+        if (!feedback) { feedback = document.createElement("p"); feedback.dataset.editFeedback = "1"; feedback.className = "form-feedback full"; f.append(feedback); }
+        button.disabled = true; feedback.textContent = "جارٍ حفظ التعديلات…"; feedback.className = "form-feedback full";
         try {
           const payload = {
             name: f.name.value, category: f.category.value, family: f.family.value, story: f.story.value,
@@ -910,11 +914,12 @@
           const uploaded = await uploadImageIfSelected(f.imageFile);
           if (uploaded) payload.image = uploaded;
           await api(`/api/admin/products/${f.id.value}`, { method: "PATCH", body: JSON.stringify(payload) });
+          feedback.textContent = "تم حفظ بيانات العطر ✓"; feedback.className = "form-feedback full is-success";
           editBackdrop.hidden = true;
-          renderProducts();
+          await renderProducts();
         } catch (err) {
-          if (err.message !== "Unauthorized") alert(err.message);
-        }
+          if (err.message !== "Unauthorized") { feedback.textContent = err.message || "تعذّر حفظ التعديلات."; feedback.className = "form-feedback full is-error"; }
+        } finally { button.disabled = false; }
       });
       enhanceFilePickers(editForm);
       document.getElementById("edit-close").addEventListener("click", () => (editBackdrop.hidden = true));
@@ -1004,8 +1009,9 @@
         tabContent.querySelectorAll("[data-del-review]").forEach((btn) => {
           btn.addEventListener("click", async () => {
             if (!confirm("حذف هذا التقييم؟")) return;
-            await api(`/api/admin/reviews/${btn.dataset.delReview}`, { method: "DELETE" });
-            renderReviews();
+            btn.disabled = true;
+            try { await api(`/api/admin/reviews/${btn.dataset.delReview}`, { method: "DELETE" }); await renderReviews(); }
+            catch (err) { btn.disabled = false; alert(err.message || "تعذّر حذف التقييم."); }
           });
         });
       }
