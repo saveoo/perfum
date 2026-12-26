@@ -216,19 +216,16 @@
           errEl.textContent = "";
           submitBtn.disabled = true;
           submitBtn.textContent = "جاري حفظ الطلب...";
-          const combinedNotes = [
-            form.elements.namedItem("notes").value.trim(),
-            giftToggle && giftToggle.checked
-              ? `[تغليف هدية] ${form.elements.namedItem("giftMessage").value.trim() || "بدون رسالة مكتوبة"}`
-              : ""
-          ].filter(Boolean).join(" | ");
           try {
             const resp = await fetch("/api/orders", {
               method: "POST", headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 name: customerNameField.value, phone: form.elements.namedItem("phone").value,
                 governorate: form.elements.namedItem("governorate").value, address: form.elements.namedItem("address").value,
-                notes: combinedNotes, couponCode: appliedCoupon ? appliedCoupon.code : "",
+                notes: form.elements.namedItem("notes").value.trim(),
+                isGift: Boolean(giftToggle && giftToggle.checked),
+                giftMessage: giftToggle && giftToggle.checked ? form.elements.namedItem("giftMessage").value.trim() : "",
+                couponCode: appliedCoupon ? appliedCoupon.code : "",
                 items: enriched.map((i) => ({ id: i.id, size: i.size, qty: i.qty }))
               })
             });
