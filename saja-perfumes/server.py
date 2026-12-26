@@ -436,7 +436,7 @@ def init_db() -> None:
             if start < 0:
                 continue
             prefix = old_notes[:start].strip(" |")
-            gift = old_notes[start + len(marker):].split(" | ", 1)[0].strip()
+            gift = old_notes[start + len(marker):].strip()
             if gift == "بدون رسالة مكتوبة":
                 gift = ""
             conn.execute("UPDATE orders SET notes = ?, gift_message = ?, is_gift = 1 WHERE id = ?", (prefix, gift, legacy["id"]))
