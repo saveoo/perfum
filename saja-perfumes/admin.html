@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة التحكم — سَجَى</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@dawod/thmanyah-font-web/index.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .login-card { max-width: 420px; margin: 72px auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 32px; }
+    .login-card h1 { margin: 0 0 8px; font-family: var(--font-display); font-size: 2rem; }
+    .login-card p { margin: 0 0 22px; color: var(--ink-muted); font-size: 0.92rem; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 18px; }
+    .kpi-card span { display: block; font-size: 0.82rem; color: var(--ink-muted); margin-bottom: 6px; }
+    .kpi-card strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+    .admin-tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.9rem; }
+    th, td { padding: 12px 14px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { background: var(--surface-subtle); font-weight: 600; font-size: 0.84rem; color: var(--ink-muted); }
+    .inline-input { width: 84px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); font: inherit; }
+    .status-select { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font: inherit; }
+    .panel-form {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md);
+      padding: 20px; margin-bottom: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.84rem; }
+    .field input, .field select, .field textarea {
+      min-height: 40px; padding: 6px 10px; border: 1px solid #bfb8ac; border-radius: var(--radius-sm); font: inherit; background: var(--surface);
+    }
+    .edit-backdrop { position: fixed; inset: 0; background: rgba(28,26,23,.48); z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .edit-backdrop[hidden] { display: none; }
+    .edit-modal { width: min(680px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--surface); border-radius: var(--radius-md); padding: 24px; }
+    .edit-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .edit-grid .full { grid-column: 1 / -1; }
+    @media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .panel-form { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .edit-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand"><span class="brand-name">سَجَى</span><span class="brand-sub">لوحة التحكم</span></a>
+      <div class="header-actions" style="display:flex; gap:10px; align-items:center;">
+        <a href="index.html" class="btn btn-ghost" style="min-height:38px; padding-inline:14px; font-size:0.86rem;">عرض المتجر</a>
+        <button type="button" id="logout-btn" class="btn btn-ghost" style="min-height:38px; padding-inline:14px; font-size:0.86rem;" hidden>خروج</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-block: 32px 64px;">
+    <section id="login-view" class="login-card">
+      <h1>دخول الإدارة</h1>
+      <p>أدخل كلمة مرور لوحة التحكم لإدارة الطلبات والعطور وأكواد الخصم والرسائل.</p>
+      <form id="login-form">
+        <label class="field" style="margin-bottom: 14px;">
+          <span>كلمة المرور</span>
+          <input type="password" id="admin-password" required autocomplete="current-password" />
+        </label>
+        <p class="form-feedback is-error" id="login-error" style="margin: 0 0 12px;"></p>
+        <button type="submit" class="btn btn-primary btn-full">دخول</button>
+      </form>
+    </section>
+
+    <section id="dashboard-view" hidden>
+      <div class="kpi-grid" id="kpi-grid"></div>
+      <div class="admin-tabs">
+        <button type="button" class="filter-tab is-active" data-tab="orders">الطلبات</button>
+        <button type="button" class="filter-tab" data-tab="products">المنتجات</button>
+        <button type="button" class="filter-tab" data-tab="coupons">أكواد الخصم</button>
+        <button type="button" class="filter-tab" data-tab="reviews">التقييمات</button>
+        <button type="button" class="filter-tab" data-tab="messages">رسائل التواصل</button>
+        <button type="button" class="filter-tab" data-tab="newsletter">النشرة البريدية</button>
+        <button type="button" class="filter-tab" data-tab="settings">إعدادات الموقع</button>
+      </div>
+      <div id="tab-content"></div>
+    </section>
+  </main>
+
+  <!-- Full Product Edit Modal -->
+  <div class="edit-backdrop" id="edit-backdrop" hidden>
+    <div class="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <h2 id="edit-title" style="margin:0; font-family:var(--font-display);">تعديل العطر</h2>
+        <button type="button" class="icon-btn" id="edit-close" aria-label="إغلاق">×</button>
+      </div>
+      <form id="edit-form" class="edit-grid">
+        <input type="hidden" name="id" />
+        <label class="field"><span>الاسم</span><input name="name" required /></label>
+        <label class="field"><span>الشارة (مثل: جديد / محدود)</span><input name="badge" /></label>
+        <label class="field"><span>سعر 50 مل</span><input name="price50" type="number" required /></label>
+        <label class="field"><span>سعر 100 مل</span><input name="price100" type="number" required /></label>
+        <label class="field"><span>المخزون</span><input name="stock" type="number" required /></label>
+        <label class="field"><span>استبدال الصورة (اختياري)</span><input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+        <label class="field full"><span>النوتات المختصرة</span><input name="shortNotes" /></label>
+        <label class="field full"><span>الوصف</span><textarea name="description" rows="2"></textarea></label>
+        <label class="field"><span>المقدمة</span><input name="topNotes" /></label>
+        <label class="field"><span>القلب</span><input name="heartNotes" /></label>
+        <label class="field full"><span>القاعدة</span><input name="baseNotes" /></label>
+        <div class="full" style="display:flex; gap:10px; margin-top:6px;">
+          <button type="submit" class="btn btn-primary" style="flex:1;">حفظ التعديلات</button>
+          <button type="button" class="btn btn-ghost" id="edit-cancel">إلغاء</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const TOKEN_KEY = "saja_admin_token";
+      const fmt = (n) => `${Number(n).toLocaleString("en-US")} ج.م`;
+      const STATUS_LABELS = { new: "جديد", confirmed: "مؤكد", shipped: "تم الشحن", delivered: "تم التوصيل", cancelled: "ملغي" };
+
+      const loginView = document.getElementById("login-view");
+      const dashView = document.getElementById("dashboard-view");
+      const logoutBtn = document.getElementById("logout-btn");
+      const tabContent = document.getElementById("tab-content");
+      const kpiGrid = document.getElementById("kpi-grid");
+      const editBackdrop = document.getElementById("edit-backdrop");
+      const editForm = document.getElementById("edit-form");
+      let activeTab = "orders";
+      let cachedProducts = [];
+
+      const getToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
+
+      async function api(path, opts = {}) {
+        const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getToken()}` };
+        if (opts.body) headers["Content-Type"] = "application/json";
+        const res = await fetch(path, { ...opts, headers });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) { sessionStorage.removeItem(TOKEN_KEY); showLogin(); throw new Error("Unauthorized"); }
+        if (!res.ok) throw new Error(data.error || "خطأ في الطلب");
+        return data;
+      }
+
+      async function uploadImageIfSelected(fileInput) {
+        const file = fileInput && fileInput.files && fileInput.files[0];
+        if (!file) return null;
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error("تعذّر قراءة الصورة."));
+          reader.readAsDataURL(file);
+        });
+        const uploaded = await api("/api/admin/upload", { method: "POST", body: JSON.stringify({ dataUrl }) });
+        return uploaded.path;
+      }
+
+      function showLogin() { loginView.hidden = false; dashView.hidden = true; logoutBtn.hidden = true; }
+      function showDash() { loginView.hidden = true; dashView.hidden = false; logoutBtn.hidden = false; loadSummary(); loadTab(activeTab); }
+
+      async function loadSummary() {
+        const s = await api("/api/admin/summary");
+        kpiGrid.innerHTML = `
+          <div class="kpi-card"><span>إجمالي الطلبات</span><strong>${s.ordersCount}</strong></div>
+          <div class="kpi-card"><span>الإيرادات</span><strong>${fmt(s.revenue)}</strong></div>
+          <div class="kpi-card"><span>العطور</span><strong>${s.productsCount}</strong></div>
+          <div class="kpi-card"><span>الرسائل</span><strong>${s.messagesCount}</strong></div>
+          <div class="kpi-card"><span>المشتركون</span><strong>${s.newsletterCount}</strong></div>`;
+      }
+
+      function downloadCsv(filename, headers, rows) {
+        const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const csv = "\uFEFF" + [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\r\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = filename; a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function printInvoice(o) {
+        const w = window.open("", "_blank", "width=760,height=900");
+        if (!w) return alert("اسمح بالنوافذ المنبثقة لطباعة الفاتورة.");
+        w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>فاتورة #${o.id} — سَجَى</title>
+          <style>
+            body{font-family:system-ui,sans-serif;padding:36px;color:#1c1a17;line-height:1.6}
+            h1{margin:0 0 4px} .muted{color:#5f5a52;font-size:14px}
+            table{width:100%;border-collapse:collapse;margin:20px 0}
+            th,td{padding:10px;border:1px solid #ddd;text-align:right}
+            .totals{max-width:300px;margin-right:auto} .totals div{display:flex;justify-content:space-between;padding:4px 0}
+            .grand{font-weight:700;font-size:18px;border-top:2px solid #1c1a17;padding-top:8px;margin-top:6px}
+            @media print{button{display:none}}
+          </style></head><body>
+          <h1>دار سَجَى للعطور</h1><p class="muted">فاتورة / بوليصة شحن — طلب #${o.id} — ${o.createdAt.replace("T"," ").replace("Z","")}</p>
+          <hr/>
+          <p><strong>العميل:</strong> ${o.name}<br/><strong>الموبايل:</strong> ${o.phone}<br/><strong>العنوان:</strong> ${o.governorate} — ${o.address}${o.notes ? `<br/><strong>ملاحظات:</strong> ${o.notes}` : ""}</p>
+          <table><thead><tr><th>المنتج</th><th>الحجم</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
+          <tbody>${o.items.map((i)=>`<tr><td>${i.name}</td><td>${i.size} مل</td><td>${i.qty}</td><td>${fmt(i.unitPrice)}</td><td>${fmt(i.lineTotal)}</td></tr>`).join("")}</tbody></table>
+          <div class="totals">
+            <div><span>الإجمالي الفرعي</span><span>${fmt(o.subtotal)}</span></div>
+            ${o.discountAmount ? `<div><span>خصم (${o.discountCode})</span><span>− ${fmt(o.discountAmount)}</span></div>` : ""}
+            <div><span>الشحن</span><span>${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</span></div>
+            <div class="grand"><span>المطلوب عند الاستلام</span><span>${fmt(o.total)}</span></div>
+          </div>
+          <p style="margin-top:28px;"><button onclick="window.print()" style="padding:10px 20px;font-size:15px;">طباعة</button></p>
+          </body></html>`);
+        w.document.close();
+      }
+
+      async function loadTab(tab) {
+        activeTab = tab;
+        document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tab));
+        if (tab === "orders") return renderOrders();
+        if (tab === "products") return renderProducts();
+        if (tab === "coupons") return renderCoupons();
+        if (tab === "reviews") return renderReviews();
+        if (tab === "messages") return renderMessages();
+        if (tab === "settings") return renderSettings();
+        return renderNewsletter();
+      }
+
+      async function renderOrders() {
+        const { orders } = await api("/api/admin/orders");
+        if (!orders.length) {
+          tabContent.innerHTML = `<div class="table-wrap" style="padding:28px; text-align:center; color:var(--ink-muted);">لا توجد طلبات بعد.</div>`;
+          return;
+        }
+        tabContent.innerHTML = `
+          <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
+            <button type="button" class="btn btn-ghost" id="export-orders-csv" style="min-height:38px; padding-inline:14px; font-size:0.86rem;">تصدير CSV (Excel)</button>
+          </div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>العميل</th><th>العنوان</th><th>المنتجات</th><th>الإجمالي</th><th>الحالة</th><th>فاتورة</th><th>التاريخ</th></tr></thead>
+            <tbody>${orders.map((o) => `
+              <tr>
+                <td>#${o.id}</td>
+                <td><strong>${o.name}</strong><br/><span style="color:var(--ink-muted); direction:ltr; display:inline-block;">${o.phone}</span></td>
+                <td>${o.governorate}<br/><small style="color:var(--ink-muted);">${o.address}</small></td>
+                <td>${o.items.map((i) => `${i.name} (${i.size} مل × ${i.qty})`).join("<br/>")}</td>
+                <td><strong>${fmt(o.total)}</strong>${o.discountAmount ? `<br/><small style="color:var(--success);">خصم ${o.discountCode}: −${fmt(o.discountAmount)}</small>` : ""}<br/><small style="color:var(--ink-muted);">شحن: ${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</small></td>
+                <td><select class="status-select" data-order-status="${o.id}">${Object.entries(STATUS_LABELS).map(([k, v]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></td>
+                <td><button type="button" class="btn btn-ghost" data-print-order="${o.id}" style="min-height:34px; padding-inline:10px; font-size:0.82rem;">طباعة</button></td>
+                <td style="font-size:0.82rem; color:var(--ink-muted);">${o.createdAt.replace("T", " ").replace("Z", "")}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>`;
+        document.getElementById("export-orders-csv").addEventListener("click", () => {
+          downloadCsv(
+            "saja-orders.csv",
+            ["رقم الطلب", "العميل", "الموبايل", "المحافظة", "العنوان", "المنتجات", "الفرعي", "الخصم", "الشحن", "الإجمالي", "الحالة", "التاريخ"],
+            orders.map((o) => [o.id, o.name, o.phone, o.governorate, o.address, o.items.map((i) => `${i.name} (${i.size}مل × ${i.qty})`).join(" | "), o.subtotal, o.discountAmount, o.shippingFee, o.total, STATUS_LABELS[o.status] || o.status, o.createdAt])
+          );
+        });
+        tabContent.querySelectorAll("[data-print-order]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const o = orders.find((x) => String(x.id) === btn.dataset.printOrder);
+            if (o) printInvoice(o);
+          });
+        });
+        tabContent.querySelectorAll("[data-order-status]").forEach((sel) => {
+          sel.addEventListener("change", async () => {
+            await api(`/api/admin/orders/${sel.dataset.orderStatus}`, { method: "PATCH", body: JSON.stringify({ status: sel.value }) });
+            loadSummary();
+          });
+        });
+      }
+
+      async function renderProducts() {
+        const res = await fetch("/api/products");
+        cachedProducts = (await res.json()).products || [];
+        tabContent.innerHTML = `
+          <form class="panel-form" id="add-prod-form">
+            <label class="field"><span>المعرّف (إنجليزي)</span><input name="id" required placeholder="musk-night" /></label>
+            <label class="field"><span>اسم العطر</span><input name="name" required placeholder="مسك الليل" /></label>
+            <label class="field"><span>الفئة</span><select name="category"><option value="oud">عود وشرقي</option><option value="floral">زهري</option><option value="citrus">حمضي ومنعش</option><option value="woody">خشبي</option></select></label>
+            <label class="field"><span>الشارة (اختياري)</span><input name="badge" placeholder="جديد" /></label>
+            <label class="field"><span>سعر 50 مل</span><input name="price50" type="number" required value="700" /></label>
+            <label class="field"><span>سعر 100 مل</span><input name="price100" type="number" required value="1150" /></label>
+            <label class="field"><span>المخزون</span><input name="stock" type="number" required value="20" /></label>
+            <label class="field"><span>صورة العطر (اختياري)</span><input name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+            <label class="field" style="grid-column: span 3;"><span>النوتات المختصرة</span><input name="shortNotes" placeholder="مسك، عنبر، صندل" /></label>
+            <button type="submit" class="btn btn-primary" style="min-height:40px;">+ إضافة عطر</button>
+          </form>
+          <div class="table-wrap"><table>
+            <thead><tr><th>الصورة</th><th>العطر</th><th>الفئة</th><th>50 مل</th><th>100 مل</th><th>المخزون</th><th>إجراء</th></tr></thead>
+            <tbody>${cachedProducts.map((p) => `
+              <tr>
+                <td><img src="${p.image}" alt="${p.name}" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid var(--line);" /></td>
+                <td><strong>${p.name}</strong><br/><small style="color:var(--ink-muted);">${p.id}${p.badge ? ` • ${p.badge}` : ""}</small></td>
+                <td>${p.family}</td>
+                <td>${fmt(p.prices["50"])}</td>
+                <td>${fmt(p.prices["100"])}</td>
+                <td style="font-weight:600; color:${p.stock <= 0 ? "var(--danger)" : "inherit"};">${p.stock}</td>
+                <td style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem;" data-edit-prod="${p.id}">تعديل</button>
+                  <button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-prod="${p.id}">حذف</button>
+                </td>
+              </tr>`).join("")}
+            </tbody>
+          </table></div>`;
+
+        document.getElementById("add-prod-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const f = e.target;
+          const btn = f.querySelector('button[type="submit"]');
+          btn.disabled = true;
+          const familyMap = { oud: "عود وشرقي", floral: "زهري", citrus: "حمضي ومنعش", woody: "خشبي" };
+          const imgMap = { oud: "images/hero-oud.jpg", floral: "images/perfume-rose.jpg", citrus: "images/perfume-citrus.jpg", woody: "images/perfume-wood.jpg" };
+          try {
+            const uploaded = await uploadImageIfSelected(f.imageFile);
+            await api("/api/admin/products", {
+              method: "POST",
+              body: JSON.stringify({
+                id: f.id.value, name: f.name.value, category: f.category.value,
+                family: familyMap[f.category.value], badge: f.badge.value,
+                image: uploaded || imgMap[f.category.value],
+                price50: Number(f.price50.value), price100: Number(f.price100.value),
+                stock: Number(f.stock.value), shortNotes: f.shortNotes.value
+              })
+            });
+            loadSummary();
+            renderProducts();
+          } catch (err) {
+            if (err.message !== "Unauthorized") alert(err.message);
+            btn.disabled = false;
+          }
+        });
+
+        tabContent.querySelectorAll("[data-edit-prod]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const p = cachedProducts.find((x) => x.id === btn.dataset.editProd);
+            if (!p) return;
+            editForm.id.value = p.id;
+            editForm.name.value = p.name;
+            editForm.badge.value = p.badge || "";
+            editForm.price50.value = p.prices["50"];
+            editForm.price100.value = p.prices["100"];
+            editForm.stock.value = p.stock;
+            editForm.shortNotes.value = p.shortNotes || "";
+            editForm.description.value = p.description || "";
+            editForm.topNotes.value = p.pyramid.top || "";
+            editForm.heartNotes.value = p.pyramid.heart || "";
+            editForm.baseNotes.value = p.pyramid.base || "";
+            editForm.imageFile.value = "";
+            editBackdrop.hidden = false;
+          });
+        });
+
+        tabContent.querySelectorAll("[data-del-prod]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("متأكد من حذف العطر؟")) return;
+            await api(`/api/admin/products/${btn.dataset.delProd}`, { method: "DELETE" });
+            loadSummary();
+            renderProducts();
+          });
+        });
+      }
+
+      editForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = editForm;
+        try {
+          const payload = {
+            name: f.name.value, badge: f.badge.value,
+            price50: Number(f.price50.value), price100: Number(f.price100.value),
+            stock: Number(f.stock.value), shortNotes: f.shortNotes.value,
+            description: f.description.value, topNotes: f.topNotes.value,
+            heartNotes: f.heartNotes.value, baseNotes: f.baseNotes.value
+          };
+          const uploaded = await uploadImageIfSelected(f.imageFile);
+          if (uploaded) payload.image = uploaded;
+          await api(`/api/admin/products/${f.id.value}`, { method: "PATCH", body: JSON.stringify(payload) });
+          editBackdrop.hidden = true;
+          renderProducts();
+        } catch (err) {
+          if (err.message !== "Unauthorized") alert(err.message);
+        }
+      });
+      document.getElementById("edit-close").addEventListener("click", () => (editBackdrop.hidden = true));
+      document.getElementById("edit-cancel").addEventListener("click", () => (editBackdrop.hidden = true));
+
+      async function renderCoupons() {
+        const { coupons } = await api("/api/admin/coupons");
+        tabContent.innerHTML = `
+          <form class="panel-form" id="add-coupon-form" style="grid-template-columns:1fr 1fr auto;">
+            <label class="field"><span>كود الخصم (إنجليزي)</span><input name="code" required placeholder="EID15" style="text-transform:uppercase;" /></label>
+            <label class="field"><span>نسبة الخصم %</span><input name="percent" type="number" min="1" max="90" required value="15" /></label>
+            <button type="submit" class="btn btn-primary" style="min-height:40px;">+ حفظ الكود</button>
+          </form>
+          <div class="table-wrap"><table>
+            <thead><tr><th>الكود</th><th>الخصم</th><th>تاريخ الإنشاء</th><th>إجراء</th></tr></thead>
+            <tbody>${coupons.length ? coupons.map((c) => `
+              <tr>
+                <td><strong style="direction:ltr; display:inline-block;">${c.code}</strong></td>
+                <td>${c.percent}%</td>
+                <td style="font-size:0.82rem; color:var(--ink-muted);">${c.createdAt.replace("T", " ").replace("Z", "")}</td>
+                <td><button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-coupon="${c.code}">حذف</button></td>
+              </tr>`).join("") : `<tr><td colspan="4" style="text-align:center; color:var(--ink-muted);">لا توجد أكواد خصم.</td></tr>`}
+            </tbody>
+          </table></div>`;
+        document.getElementById("add-coupon-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const f = e.target;
+          await api("/api/admin/coupons", { method: "POST", body: JSON.stringify({ code: f.code.value, percent: Number(f.percent.value) }) });
+          renderCoupons();
+        });
+        tabContent.querySelectorAll("[data-del-coupon]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            await api(`/api/admin/coupons/${btn.dataset.delCoupon}`, { method: "DELETE" });
+            renderCoupons();
+          });
+        });
+      }
+
+      async function renderMessages() {
+        const { messages } = await api("/api/admin/messages");
+        tabContent.innerHTML = `
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>الاسم</th><th>تواصل</th><th>الرسالة</th><th>التاريخ</th></tr></thead>
+            <tbody>${messages.length ? messages.map((m) => `
+              <tr>
+                <td>${m.id}</td>
+                <td><strong>${m.name}</strong></td>
+                <td style="direction:ltr; text-align:right; font-size:0.84rem;">${m.phone || ""}<br/>${m.email || ""}</td>
+                <td>${m.message}</td>
+                <td style="font-size:0.82rem; color:var(--ink-muted);">${m.createdAt.replace("T", " ").replace("Z", "")}</td>
+              </tr>`).join("") : `<tr><td colspan="5" style="text-align:center; color:var(--ink-muted);">لا توجد رسائل بعد.</td></tr>`}
+            </tbody>
+          </table></div>`;
+      }
+
+      async function renderReviews() {
+        const { reviews } = await api("/api/admin/reviews");
+        tabContent.innerHTML = `
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>العطر</th><th>الكاتب</th><th>التقييم</th><th>التعليق</th><th>إجراء</th></tr></thead>
+            <tbody>${reviews.length ? reviews.map((r) => `
+              <tr>
+                <td>${r.id}</td>
+                <td>${r.productName}</td>
+                <td><strong>${r.author}</strong></td>
+                <td style="color:var(--accent);">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</td>
+                <td>${r.comment}</td>
+                <td><button type="button" class="btn btn-ghost" style="min-height:34px; padding-inline:10px; font-size:0.82rem; color:var(--danger);" data-del-review="${r.id}">حذف</button></td>
+              </tr>`).join("") : `<tr><td colspan="6" style="text-align:center; color:var(--ink-muted);">لا توجد تقييمات بعد.</td></tr>`}
+            </tbody>
+          </table></div>`;
+        tabContent.querySelectorAll("[data-del-review]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("حذف هذا التقييم؟")) return;
+            await api(`/api/admin/reviews/${btn.dataset.delReview}`, { method: "DELETE" });
+            renderReviews();
+          });
+        });
+      }
+
+      async function renderSettings() {
+        const res = await fetch("/api/settings");
+        const { settings: s } = await res.json();
+        tabContent.innerHTML = `
+          <form id="settings-form" style="background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-md); padding:24px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px;">
+            <label class="field"><span>اسم الدار</span><input name="brand_name" value="${s.brand_name}" /></label>
+            <label class="field"><span>الوصف الفرعي بجانب الاسم</span><input name="brand_sub" value="${s.brand_sub}" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>شريط إعلان أعلى الموقع (اتركه فارغاً لإخفائه)</span><input name="announcement" value="${s.announcement}" placeholder="مثال: خصم 10% بكود SAJA10 لفترة محدودة" /></label>
+            <label class="field"><span>سطر أعلى عنوان الرئيسية</span><input name="hero_note" value="${s.hero_note}" /></label>
+            <label class="field"><span>تغيير صورة الهيرو الرئيسية (اختياري)</span><input name="heroImageFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>عنوان الرئيسية (Hero)</span><input name="hero_title" value="${s.hero_title}" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>وصف الرئيسية</span><textarea name="hero_desc" rows="3">${s.hero_desc}</textarea></label>
+            <label class="field"><span>حد الشحن المجاني (ج.م)</span><input name="free_shipping_threshold" type="number" min="0" value="${s.free_shipping_threshold}" /></label>
+            <label class="field"><span>رسوم الشحن العادية (ج.م)</span><input name="shipping_fee" type="number" min="0" value="${s.shipping_fee}" /></label>
+            <label class="field"><span>رقم واتساب (مثال: 201001234567)</span><input name="whatsapp" value="${s.whatsapp}" style="direction:ltr; text-align:left;" /></label>
+            <label class="field"><span>البريد الإلكتروني للتواصل</span><input name="email" type="email" value="${s.email}" style="direction:ltr; text-align:left;" /></label>
+            <label class="field" style="grid-column:1 / -1;"><span>جملة الفوتر</span><input name="footer_tagline" value="${s.footer_tagline}" /></label>
+            <div style="grid-column:1 / -1; display:flex; align-items:center; gap:14px;">
+              <button type="submit" class="btn btn-primary">حفظ إعدادات الموقع</button>
+              <span id="settings-fb" class="form-feedback" style="margin:0;"></span>
+            </div>
+          </form>`;
+        document.getElementById("settings-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const f = e.target;
+          const fb = document.getElementById("settings-fb");
+          fb.textContent = "جاري الحفظ...";
+          fb.className = "form-feedback";
+          try {
+            const payload = {
+              brand_name: f.brand_name.value,
+              brand_sub: f.brand_sub.value,
+              announcement: f.announcement.value,
+              hero_note: f.hero_note.value,
+              hero_title: f.hero_title.value,
+              hero_desc: f.hero_desc.value,
+              free_shipping_threshold: f.free_shipping_threshold.value,
+              shipping_fee: f.shipping_fee.value,
+              whatsapp: f.whatsapp.value,
+              email: f.email.value,
+              footer_tagline: f.footer_tagline.value
+            };
+            const uploaded = await uploadImageIfSelected(f.heroImageFile);
+            if (uploaded) payload.hero_image = uploaded;
+            await api("/api/admin/settings", { method: "PATCH", body: JSON.stringify(payload) });
+            fb.textContent = "تم حفظ التعديلات وستظهر فوراً في المتجر ✓";
+            fb.className = "form-feedback is-success";
+          } catch (err) {
+            if (err.message !== "Unauthorized") {
+              fb.textContent = err.message || "تعذّر الحفظ.";
+              fb.className = "form-feedback is-error";
+            }
+          }
+        });
+      }
+
+      async function renderNewsletter() {
+        const { subscribers } = await api("/api/admin/newsletter");
+        tabContent.innerHTML = `
+          ${subscribers.length ? `<div style="display:flex; justify-content:flex-end; margin-bottom:12px;"><button type="button" class="btn btn-ghost" id="export-nl-csv" style="min-height:38px; padding-inline:14px; font-size:0.86rem;">تصدير CSV (Excel)</button></div>` : ""}
+          <div class="table-wrap"><table>
+            <thead><tr><th>#</th><th>البريد الإلكتروني</th><th>تاريخ الاشتراك</th></tr></thead>
+            <tbody>${subscribers.length ? subscribers.map((s) => `
+              <tr><td>${s.id}</td><td style="direction:ltr; text-align:right;">${s.email}</td><td>${s.createdAt.replace("T", " ").replace("Z", "")}</td></tr>`).join("") : `<tr><td colspan="3" style="text-align:center; color:var(--ink-muted);">لا يوجد مشتركون بعد.</td></tr>`}
+            </tbody>
+          </table></div>`;
+        const exp = document.getElementById("export-nl-csv");
+        if (exp) exp.addEventListener("click", () => {
+          downloadCsv("saja-newsletter.csv", ["#", "البريد الإلكتروني", "التاريخ"], subscribers.map((s) => [s.id, s.email, s.createdAt]));
+        });
+      }
+
+      document.getElementById("login-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const errEl = document.getElementById("login-error");
+        errEl.textContent = "";
+        try {
+          const res = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: document.getElementById("admin-password").value }) });
+          const data = await res.json();
+          if (!res.ok) { errEl.textContent = data.error || "خطأ في الدخول"; return; }
+          sessionStorage.setItem(TOKEN_KEY, data.token);
+          showDash();
+        } catch { errEl.textContent = "تعذّر الاتصال بالسيرفر."; }
+      });
+
+      logoutBtn.addEventListener("click", () => { sessionStorage.removeItem(TOKEN_KEY); showLogin(); });
+      document.querySelectorAll("[data-tab]").forEach((btn) => btn.addEventListener("click", () => loadTab(btn.dataset.tab)));
+      if (getToken()) showDash(); else showLogin();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تواصل معنا — سَجَى</title>
+  <meta name="description" content="تواصل مع دار سَجَى لأي استفسار عن عطر أو طلب أو توصيل." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@dawod/thmanyah-font-web/index.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="canonical" href="http://nl-ams04.altare.global:27574/contact.html" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ar_EG" />
+  <meta property="og:title" content="تواصل معنا — سَجَى" />
+  <meta property="og:description" content="تواصل مع دار سَجَى لأي استفسار عن عطر أو طلب أو توصيل." />
+  <meta property="og:url" content="http://nl-ams04.altare.global:27574/contact.html" />
+  <meta property="og:image" content="http://nl-ams04.altare.global:27574/images/hero-oud.jpg" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231c1a17'/%3E%3Ctext x='32' y='44' font-size='36' text-anchor='middle' fill='%23f6f5f1' font-family='serif'%3E%D8%B3%3C/text%3E%3C/svg%3E" />
+  <style>
+    .contact-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 40px;
+      align-items: start;
+    }
+    .contact-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 28px;
+    }
+    .contact-card h2 { margin: 0 0 18px; font-family: var(--font-display); font-size: 1.65rem; }
+    .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; margin-bottom: 14px; }
+    .field input, .field textarea {
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #bfb8ac;
+      background: var(--surface);
+      font: inherit;
+    }
+    .field textarea { min-height: 120px; resize: vertical; }
+    @media (max-width: 820px) { .contact-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="سَجَى - الصفحة الرئيسية">
+        <span class="brand-name">سَجَى</span>
+        <span class="brand-sub">دار عطور</span>
+      </a>
+      <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a href="index.html">الرئيسية</a>
+        <a href="shop.html">المجموعة</a>
+        <a href="track.html">تتبّع طلبك</a>
+        <a href="about.html">قصتنا</a>
+      </nav>
+      <div class="header-actions">
+        <button class="cart-trigger" id="cart-open-btn" type="button" aria-label="فتح سلة التسوق" aria-expanded="false" aria-controls="cart-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span class="cart-label">السلة</span>
+          <span class="cart-count" id="cart-count">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-head">
+      <div class="container">
+        <div class="breadcrumb"><a href="index.html">الرئيسية</a><span>/</span><span>تواصل معنا</span></div>
+        <h1 class="page-title">تواصل معنا</h1>
+        <p class="section-sub">أرسل استفسارك عن العطور أو الطلبات أو الهدايا، وستصل رسالتك مباشرةً إلى لوحة التحكم.</p>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 36px;">
+      <div class="container contact-grid">
+        <form class="contact-card" id="contact-form" novalidate>
+          <h2>أرسل رسالة</h2>
+          <label class="field"><span>الاسم</span><input name="name" required placeholder="اسمك الكامل" /></label>
+          <label class="field"><span>رقم الموبايل (اختياري)</span><input name="phone" type="tel" placeholder="01xxxxxxxxx" /></label>
+          <label class="field"><span>البريد الإلكتروني (اختياري)</span><input name="email" type="email" placeholder="name@example.com" /></label>
+          <label class="field"><span>رسالتك</span><textarea name="message" required placeholder="اكتب استفسارك هنا..."></textarea></label>
+          <p class="form-feedback" id="contact-feedback" role="status" style="margin: 0 0 12px;"></p>
+          <button type="submit" class="btn btn-primary btn-full">إرسال الرسالة</button>
+        </form>
+
+        <div class="contact-card">
+          <h2>معلومات سريعة</h2>
+          <p style="color: var(--ink-muted); margin-top: 0;">دار سَجَى للعطور — القاهرة، مصر.</p>
+          <p style="color: var(--ink-muted);">أوقات الرد: يومياً من 10 صباحاً حتى 10 مساءً.</p>
+          <div style="display:flex; flex-direction:column; gap:10px; margin-top:20px;">
+            <a href="track.html" class="btn btn-ghost">تتبّع حالة طلبك</a>
+            <a href="shipping.html" class="btn btn-ghost">سياسة الشحن والاستبدال</a>
+            <a data-whatsapp-link class="btn btn-primary" target="_blank" rel="noopener" hidden>تواصل عبر واتساب</a>
+            <a data-email-link class="text-link" hidden></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-name">سَجَى</span>
+        <p>دار عطور نيش معاصرة — القاهرة، مصر.</p>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">الرئيسية</a>
+        <a href="shop.html">المجموعة</a>
+        <a href="track.html">تتبّع طلبك</a>
+        <a href="about.html">قصتنا</a>
+        <a href="contact.html">تواصل معنا</a>
+        <a href="shipping.html">الشحن والاستبدال</a>
+        <a href="privacy.html">الخصوصية</a>
+        <a href="terms.html">الشروط والأحكام</a>
+      </div>
+      <p class="footer-copy">© 2026 دار سَجَى للعطور. جميع الحقوق محفوظة.</p>
+    </div>
+  </footer>
+
+  <div class="overlay-backdrop" id="cart-backdrop" hidden></div>
+  <aside class="cart-drawer" id="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" hidden>
+    <div class="drawer-header">
+      <h2 id="cart-title">سلة التسوق</h2>
+      <button type="button" class="icon-btn" id="cart-close-btn" aria-label="إغلاق السلة">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="shipping-bar">
+      <p id="shipping-text">أضف منتجات بقيمة 800 ج.م للحصول على شحن مجاني.</p>
+      <div class="progress-track"><div class="progress-fill" id="shipping-progress"></div></div>
+    </div>
+    <div class="drawer-body" id="cart-items"></div>
+    <div class="drawer-footer" id="cart-footer">
+      <div class="subtotal-row"><span>الإجمالي الفرعي</span><strong id="cart-subtotal">0 ج.م</strong></div>
+      <p class="tax-note">الأسعار شاملة الضريبة.</p>
+      <button type="button" class="btn btn-primary btn-full" id="checkout-btn">إتمام الطلب</button>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js"></script>
+  <script>
+    const cf = document.getElementById("contact-form");
+    const fb = document.getElementById("contact-feedback");
+    cf.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      fb.textContent = "";
+      try {
+        const res = await fetch("/api/contact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: cf.name.value, phone: cf.phone.value,
+            email: cf.email.value, message: cf.message.value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) { fb.textContent = data.error || "تعذّر الإرسال."; fb.className = "form-feedback is-error"; return; }
+        fb.textContent = data.message;
+        fb.className = "form-feedback is-success";
+        cf.reset();
+      } catch {
+        fb.textContent = "تعذّر الاتصال بالسيرفر.";
+        fb.className = "form-feedback is-error";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: saja-perfumes
+    runtime: python
+    buildCommand: ""
+    startCommand: python server.py
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: SAJA_ADMIN_PASS
+        sync: false

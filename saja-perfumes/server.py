@@ -1,0 +1,1196 @@
+"""Saja Perfumes — Production-Ready Lightweight Backend (Python stdlib + SQLite).
+
+Run:
+    python server.py
+Environment variables:
+    PORT=8000              Server port
+    SAJA_ADMIN_PASS=...    Admin dashboard password (default: saja2026)
+    TELEGRAM_BOT_TOKEN=... Optional Telegram bot token for instant order alerts
+    TELEGRAM_CHAT_ID=...   Optional Telegram chat ID for instant order alerts
+"""
+
+from __future__ import annotations
+
+import base64
+import hmac
+import json
+import mimetypes
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import urllib.request
+from datetime import datetime, timezone
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = BASE_DIR / "saja.db"
+HOST = os.environ.get("HOST", "0.0.0.0")
+PORT = int(os.environ.get("PORT") or os.environ.get("SERVER_PORT") or "8000")
+ADMIN_PASSWORD = os.environ.get("SAJA_ADMIN_PASS", "saja2026")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+FREE_SHIPPING_THRESHOLD = 800
+SHIPPING_FEE = 60
+ALLOWED_STATUSES = {"new", "confirmed", "shipped", "delivered", "cancelled"}
+EG_PHONE_RE = re.compile(r"^01[0125]\d{8}$")
+EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+COUPON_RE = re.compile(r"^[A-Z0-9_-]{3,20}$")
+
+# Simple in-memory login rate limiter: ip -> list[timestamp]
+_FAILED_LOGINS: dict[str, list[float]] = {}
+_LOGIN_LOCK = threading.Lock()
+LOGIN_MAX_FAILS = 5
+LOGIN_WINDOW_SEC = 300
+
+DEFAULT_SETTINGS = {
+    "brand_name": "سَجَى",
+    "brand_sub": "دار عطور",
+    "announcement": "",
+    "hero_note": "إصدار موسم 2026",
+    "hero_title": "عطورٌ تُروى بهدوء وتبقى طويلاً",
+    "hero_desc": "تركيبات نيش مُعتّقة بتركيز Parfum 28%، تمزج بين دفء العود المدخّن، صفاء الحمضيات، وأناقة الزهور البيضاء في زجاج ثقيل مصمم ليبقى.",
+    "hero_image": "images/hero-oud.jpg",
+    "free_shipping_threshold": str(FREE_SHIPPING_THRESHOLD),
+    "shipping_fee": str(SHIPPING_FEE),
+    "whatsapp": "",
+    "email": "",
+    "footer_tagline": "دار عطور نيش معاصرة — القاهرة، مصر.",
+}
+
+SEED_PRODUCTS = [
+    (
+        "saja-oud", "العود الأسمَر", "oud", "عود وشرقي", "الأكثر مبيعاً",
+        "images/hero-oud.jpg", "عود كمبودي، زعفران، عنبر مدخّن",
+        "تركيبة مسائية دافئة تستهلها حدة الزعفران الأحمر، ثم تستقر على قلب من الورد التركي وقاعدة طويلة من العود الكمبودي والعنبر المدخّن.",
+        "صُمّم هذا العطر ليكون التوقيع الرئيسي لدار سَجَى. يُعتّق المزيج داخل أوانٍ زجاجية معتمة لمدة ثمانية أسابيع حتى تهدأ حدّة التوابل وتندمج مع راتنج العود بسلاسة.",
+        "زعفران أحمر، هيل أخضر، برغموت",
+        "ورد تركي، بخور عُماني، جلد ناعم",
+        "عود كمبودي، عنبر مدخّن، خشب الصندل",
+        95, 88, 780, 1290, 25, 1,
+    ),
+    (
+        "white-petal", "بتلة الغسق", "floral", "زهري", "جديد",
+        "images/perfume-rose.jpg", "ياسمين سامباك، ورد دمشقي، مسك أبيض",
+        "عطر زهري هادئ يبتعد عن الحلاوة الزائدة، يوازن بين نضارة الكمثرى الخضراء ورقّة الياسمين فوق قاعدة نظيفة من المسك الأبيض.",
+        "مستوحى من هدوء الحدائق قبيل الغروب، حيث تلتقي برودة الندى بعطر الزهور البيضاء دون مبالغة.",
+        "كمثرى خضراء، زهر البرتقال، فلفل وردي",
+        "ياسمين سامباك، ورد دمشقي، سوسن",
+        "مسك أبيض، خشب الكشمير، أمبروكسان",
+        82, 70, 690, 1120, 30, 1,
+    ),
+    (
+        "bergamot-dawn", "فجر كالابريا", "citrus", "حمضي ومنعش", "",
+        "images/perfume-citrus.jpg", "برغموت إيطالي، شاي أخضر، نجيل الهند",
+        "نفحة صباحية صافية تفتح الحواس بقشر البرغموت الطازج واليوسفي، تلتقي بأوراق الشاي الأخضر وخشب الأرز الخفيف.",
+        "بُني على زيت البرغموت المعصور على البارد من جنوب إيطاليا ليعطي انطلاقة نظيفة ومشرقة تلائم الصباح والأجواء الدافئة.",
+        "برغموت كالابريا، ليمون صقلي، يوسفي",
+        "شاي أخضر، نيرولي، ريحان حلو",
+        "نجيل الهند، أرز أطلسي، مسك خفيف",
+        74, 64, 620, 980, 28, 1,
+    ),
+    (
+        "smoked-cedar", "أرز الظلال", "woody", "خشبي", "محدود",
+        "images/perfume-wood.jpg", "خشب الأرز، إليمي، تبغ فاتح",
+        "خشبي جاف ومتزن يستحضر هدوء المكتبات القديمة، حيث تتداخل نغمات الأرز المدخّن مع راتنج الإليمي ولمسة تبغ دافئة.",
+        "إصدار موسمي بكميات صغيرة يركّز على الأخشاب الجافة والراتنجات الصافية بعيداً عن الفانيليا الثقيلة.",
+        "فلفل أسود، عرعر، جريب فروت",
+        "راتنج الإليمي، خشب الغاياك، تبغ فاتح",
+        "أرز فرجينيا، باتشولي، طحلب البلوط",
+        90, 78, 740, 1190, 18, 0,
+    ),
+    (
+        "amber-silk", "حرير العنبر", "oud", "عود وشرقي", "",
+        "images/hero-oud.jpg", "عنبر ذهبي، فانيليا جافة، بنزوين",
+        "لمسة شرقية ناعمة تمنح دفئاً يومياً دون ثقل، ترتكز على راتنج البنزوين والفانيليا غير المحلّاة مع قليل من القرفة.",
+        "تفسير هادئ ومعاصر للعنبر الشرقي التقليدي، صُمّم للارتداء اليومي طوال فصول الخريف والشتاء.",
+        "قرفة سيلانية، برتقال دموي",
+        "لابدانوم، بنزوين سيامي، تونكا",
+        "عنبر ذهبي، فانيليا جافة، خشب الصندل",
+        88, 80, 720, 1160, 22, 0,
+    ),
+    (
+        "fig-stone", "تين الحجر", "woody", "خشبي", "",
+        "images/perfume-wood.jpg", "ورق التين، حليب جوز الهند، صندل",
+        "عطر أخضر خشبي مستوحى من حدائق البحر المتوسط في الظهيرة، يمزج مرارة ورق التين بدفء خشب الصندل الناعم.",
+        "يجمع بين خضرة الأوراق الحجرية ولمسة خشبية كريمية ناعمة تترك أثراً لطيفاً على الملابس والبشرة.",
+        "ورق التين الأخضر، برغموت",
+        "ثمرة التين، لمسة حليب ناعمة، شاي أسود",
+        "خشب الصندل، أرز أبيض، مسك",
+        80, 68, 660, 1050, 20, 0,
+    ),
+]
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def get_conn() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def init_db() -> None:
+    with get_conn() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS products (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                family TEXT NOT NULL,
+                badge TEXT NOT NULL DEFAULT '',
+                image TEXT NOT NULL,
+                short_notes TEXT NOT NULL DEFAULT '',
+                description TEXT NOT NULL DEFAULT '',
+                story TEXT NOT NULL DEFAULT '',
+                top_notes TEXT NOT NULL DEFAULT '',
+                heart_notes TEXT NOT NULL DEFAULT '',
+                base_notes TEXT NOT NULL DEFAULT '',
+                longevity INTEGER NOT NULL DEFAULT 80,
+                sillage INTEGER NOT NULL DEFAULT 70,
+                price_50 INTEGER NOT NULL,
+                price_100 INTEGER NOT NULL,
+                stock INTEGER NOT NULL DEFAULT 20,
+                featured INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                customer_name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                governorate TEXT NOT NULL,
+                address TEXT NOT NULL,
+                notes TEXT NOT NULL DEFAULT '',
+                items_json TEXT NOT NULL,
+                subtotal INTEGER NOT NULL,
+                discount_code TEXT NOT NULL DEFAULT '',
+                discount_amount INTEGER NOT NULL DEFAULT 0,
+                shipping_fee INTEGER NOT NULL,
+                total INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'new',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS coupons (
+                code TEXT PRIMARY KEY,
+                percent INTEGER NOT NULL,
+                active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                product_id TEXT NOT NULL,
+                author TEXT NOT NULL,
+                rating INTEGER NOT NULL,
+                comment TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                phone TEXT NOT NULL DEFAULT '',
+                email TEXT NOT NULL DEFAULT '',
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS newsletter (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS admin_sessions (
+                token TEXT PRIMARY KEY,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            """
+        )
+        # Safe migrations for pre-existing saja.db
+        _ensure_column(conn, "orders", "discount_code", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "orders", "discount_amount", "INTEGER NOT NULL DEFAULT 0")
+        for k, v in DEFAULT_SETTINGS.items():
+            conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
+
+        now = utc_now()
+        if conn.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
+            conn.executemany(
+                """
+                INSERT INTO products (
+                    id, name, category, family, badge, image, short_notes,
+                    description, story, top_notes, heart_notes, base_notes,
+                    longevity, sillage, price_50, price_100, stock, featured, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                [(*row, now) for row in SEED_PRODUCTS],
+            )
+        if conn.execute("SELECT COUNT(*) FROM coupons").fetchone()[0] == 0:
+            conn.execute(
+                "INSERT INTO coupons (code, percent, active, created_at) VALUES (?, ?, 1, ?)",
+                ("SAJA10", 10, now),
+            )
+        if conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0] == 0:
+            conn.executemany(
+                "INSERT INTO reviews (product_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)",
+                [
+                    ("saja-oud", "كريم م.", 5, "ثبات ممتاز جداً ورائحة عود هادئة وراقية للمساء.", now),
+                    ("white-petal", "ندى ع.", 5, "زهري ناعم غير مزعج، مناسب جداً للنهار والشغل.", now),
+                ],
+            )
+
+
+def get_settings(conn: sqlite3.Connection) -> dict[str, str]:
+    merged = dict(DEFAULT_SETTINGS)
+    for r in conn.execute("SELECT key, value FROM settings").fetchall():
+        if r["key"] in DEFAULT_SETTINGS:
+            merged[r["key"]] = r["value"]
+    return merged
+
+
+def row_to_product(row: sqlite3.Row) -> dict:
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "category": row["category"],
+        "family": row["family"],
+        "badge": row["badge"],
+        "image": row["image"],
+        "shortNotes": row["short_notes"],
+        "description": row["description"],
+        "story": row["story"],
+        "pyramid": {
+            "top": row["top_notes"],
+            "heart": row["heart_notes"],
+            "base": row["base_notes"],
+        },
+        "longevity": row["longevity"],
+        "sillage": row["sillage"],
+        "prices": {"50": row["price_50"], "100": row["price_100"]},
+        "stock": row["stock"],
+        "featured": bool(row["featured"]),
+    }
+
+
+def normalize_digits(text: str) -> str:
+    trans = {}
+    for i in range(10):
+        trans[ord("\u0660") + i] = str(i)
+        trans[ord("\u06F0") + i] = str(i)
+    return text.translate(trans)
+
+
+def normalize_phone(text: str) -> str:
+    return normalize_digits(text).replace(" ", "").replace("-", "")
+
+
+def notify_telegram(order_id: int, name: str, phone: str, gov: str, total: int, items: list[dict]) -> None:
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
+        return
+
+    def _send() -> None:
+        lines = [
+            f"طلب جديد #{order_id} — دار سَجَى",
+            f"العميل: {name} ({phone})",
+            f"المحافظة: {gov}",
+            f"الإجمالي: {total} ج.م",
+            "المنتجات:",
+            *[f"- {i['name']} ({i['size']} مل × {i['qty']})" for i in items],
+        ]
+        payload = json.dumps({"chat_id": TELEGRAM_CHAT_ID, "text": "\n".join(lines)}).encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8):
+                pass
+        except Exception as exc:
+            print(f"[telegram] notify failed: {exc}")
+
+    threading.Thread(target=_send, daemon=True).start()
+
+
+class SajaHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args) -> None:
+        print(f"[{self.log_date_time_string()}] {format % args}")
+
+    def send_json(self, payload: dict | list, status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self, max_bytes: int = 1_000_000) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > max_bytes:
+            raise ValueError("حجم الطلب غير صالح.")
+        raw = self.rfile.read(length)
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("تنسيق البيانات غير صالح.")
+        return data
+
+    def client_ip(self) -> str:
+        return self.client_address[0] if self.client_address else "unknown"
+
+    def is_admin(self) -> bool:
+        auth = self.headers.get("Authorization", "")
+        if not auth.startswith("Bearer "):
+            return False
+        token = auth[7:].strip()
+        if not token:
+            return False
+        with get_conn() as conn:
+            return conn.execute("SELECT 1 FROM admin_sessions WHERE token = ?", (token,)).fetchone() is not None
+
+    def require_admin(self) -> bool:
+        if not self.is_admin():
+            self.send_json({"error": "غير مصرح — يرجى تسجيل الدخول أولاً."}, 401)
+            return False
+        return True
+
+    # ---------------- Routing ----------------
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        qs = parse_qs(parsed.query)
+
+        if path == "/api/products":
+            return self.handle_list_products(qs)
+        if path == "/api/settings":
+            with get_conn() as conn:
+                return self.send_json({"settings": get_settings(conn)})
+        if re.match(r"^/api/products/[^/]+/reviews$", path):
+            return self.handle_list_reviews(path.split("/")[3])
+        if path.startswith("/api/products/"):
+            return self.handle_get_product(path.split("/", 3)[3])
+        if path == "/api/orders/track":
+            return self.handle_track_order(qs)
+        if path == "/api/admin/summary":
+            if self.require_admin():
+                return self.handle_admin_summary()
+            return
+        if path == "/api/admin/orders":
+            if self.require_admin():
+                return self.handle_admin_orders()
+            return
+        if path == "/api/admin/newsletter":
+            if self.require_admin():
+                return self.handle_admin_newsletter()
+            return
+        if path == "/api/admin/coupons":
+            if self.require_admin():
+                return self.handle_admin_coupons()
+            return
+        if path == "/api/admin/messages":
+            if self.require_admin():
+                return self.handle_admin_messages()
+            return
+        if path == "/api/admin/reviews":
+            if self.require_admin():
+                return self.handle_admin_reviews()
+            return
+        if path.startswith("/api/"):
+            return self.send_json({"error": "المسار غير موجود."}, 404)
+
+        return self.serve_static(path)
+
+    def do_POST(self) -> None:
+        path = unquote(urlparse(self.path).path)
+        if path == "/api/orders":
+            return self.handle_create_order()
+        if path == "/api/coupons/validate":
+            return self.handle_validate_coupon()
+        if re.match(r"^/api/products/[^/]+/reviews$", path):
+            return self.handle_create_review(path.split("/")[3])
+        if path == "/api/contact":
+            return self.handle_contact()
+        if path == "/api/newsletter":
+            return self.handle_newsletter()
+        if path == "/api/admin/login":
+            return self.handle_admin_login()
+        if path == "/api/admin/upload":
+            if self.require_admin():
+                return self.handle_upload_image()
+            return
+        if path == "/api/admin/products":
+            if self.require_admin():
+                return self.handle_create_product()
+            return
+        if path == "/api/admin/coupons":
+            if self.require_admin():
+                return self.handle_create_coupon()
+            return
+        return self.send_json({"error": "المسار غير موجود."}, 404)
+
+    def do_PATCH(self) -> None:
+        path = unquote(urlparse(self.path).path)
+        if path.startswith("/api/admin/orders/"):
+            if self.require_admin():
+                return self.handle_update_order(path.split("/", 4)[4])
+            return
+        if path.startswith("/api/admin/products/"):
+            if self.require_admin():
+                return self.handle_update_product(path.split("/", 4)[4])
+            return
+        if path == "/api/admin/settings":
+            if self.require_admin():
+                return self.handle_update_settings()
+            return
+        return self.send_json({"error": "المسار غير موجود."}, 404)
+
+    def do_DELETE(self) -> None:
+        path = unquote(urlparse(self.path).path)
+        if path.startswith("/api/admin/products/"):
+            if self.require_admin():
+                return self.handle_delete_product(path.split("/", 4)[4])
+            return
+        if path.startswith("/api/admin/coupons/"):
+            if self.require_admin():
+                return self.handle_delete_coupon(path.split("/", 4)[4])
+            return
+        if path.startswith("/api/admin/reviews/"):
+            if self.require_admin():
+                return self.handle_delete_review(path.split("/", 4)[4])
+            return
+        return self.send_json({"error": "المسار غير موجود."}, 404)
+
+    # ---------------- Public API ----------------
+    def handle_list_products(self, qs: dict) -> None:
+        category = (qs.get("category") or [""])[0].strip()
+        q = (qs.get("q") or [""])[0].strip()
+        clauses = []
+        params: list = []
+        if category and category != "all":
+            clauses.append("category = ?")
+            params.append(category)
+        if q:
+            like = f"%{q}%"
+            clauses.append(
+                "(name LIKE ? OR short_notes LIKE ? OR description LIKE ? OR top_notes LIKE ? OR heart_notes LIKE ? OR base_notes LIKE ?)"
+            )
+            params.extend([like] * 6)
+        sql = "SELECT * FROM products"
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY featured DESC, created_at ASC"
+        with get_conn() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        self.send_json({"products": [row_to_product(r) for r in rows]})
+
+    def handle_get_product(self, product_id: str) -> None:
+        with get_conn() as conn:
+            row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+        if not row:
+            return self.send_json({"error": "العطر غير موجود."}, 404)
+        self.send_json({"product": row_to_product(row)})
+
+    def handle_list_reviews(self, product_id: str) -> None:
+        with get_conn() as conn:
+            rows = conn.execute(
+                "SELECT id, author, rating, comment, created_at FROM reviews WHERE product_id = ? ORDER BY id DESC",
+                (product_id,),
+            ).fetchall()
+        reviews = [
+            {
+                "id": r["id"],
+                "author": r["author"],
+                "rating": r["rating"],
+                "comment": r["comment"],
+                "createdAt": r["created_at"],
+            }
+            for r in rows
+        ]
+        avg = round(sum(r["rating"] for r in reviews) / len(reviews), 1) if reviews else 0
+        self.send_json({"reviews": reviews, "average": avg, "count": len(reviews)})
+
+    def handle_create_review(self, product_id: str) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        author = str(data.get("author", "")).strip()
+        comment = str(data.get("comment", "")).strip()
+        try:
+            rating = int(data.get("rating", 0))
+        except (TypeError, ValueError):
+            rating = 0
+
+        if len(author) < 2:
+            return self.send_json({"error": "اكتب اسمك."}, 400)
+        if rating < 1 or rating > 5:
+            return self.send_json({"error": "اختر تقييماً من 1 إلى 5 نجوم."}, 400)
+        if len(comment) < 5:
+            return self.send_json({"error": "اكتب رأيك باختصار (5 أحرف على الأقل)."}, 400)
+
+        with get_conn() as conn:
+            if not conn.execute("SELECT 1 FROM products WHERE id = ?", (product_id,)).fetchone():
+                return self.send_json({"error": "العطر غير موجود."}, 404)
+            cur = conn.execute(
+                "INSERT INTO reviews (product_id, author, rating, comment, created_at) VALUES (?, ?, ?, ?, ?)",
+                (product_id, author, rating, comment, utc_now()),
+            )
+            rid = cur.lastrowid
+        self.send_json({"id": rid, "ok": True}, 201)
+
+    def handle_validate_coupon(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        code = str(data.get("code", "")).strip().upper()
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT code, percent FROM coupons WHERE code = ? AND active = 1", (code,)
+            ).fetchone()
+        if not row:
+            return self.send_json({"error": "كود الخصم غير صحيح أو منتهي الصلاحية."}, 404)
+        self.send_json({"code": row["code"], "percent": row["percent"]})
+
+    def handle_create_order(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        name = str(data.get("name", "")).strip()
+        phone = normalize_phone(str(data.get("phone", "")))
+        gov = str(data.get("governorate", "")).strip()
+        address = str(data.get("address", "")).strip()
+        notes = str(data.get("notes", "")).strip()
+        coupon_code = str(data.get("couponCode", "")).strip().upper()
+        items = data.get("items")
+
+        if len(name) < 3:
+            return self.send_json({"error": "اكتب الاسم الكامل."}, 400)
+        if not EG_PHONE_RE.match(phone):
+            return self.send_json({"error": "اكتب رقم موبايل مصري صحيح (مثال: 01xxxxxxxxx)."}, 400)
+        if not gov:
+            return self.send_json({"error": "اختر المحافظة."}, 400)
+        if len(address) < 8:
+            return self.send_json({"error": "اكتب العنوان بالتفصيل."}, 400)
+        if not isinstance(items, list) or len(items) == 0:
+            return self.send_json({"error": "السلة فارغة."}, 400)
+
+        normalized_items = []
+        subtotal = 0
+        stock_needed: dict[str, int] = {}
+
+        with get_conn() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                for raw in items:
+                    if not isinstance(raw, dict):
+                        raise ValueError("بيانات المنتج غير صالحة.")
+                    pid = str(raw.get("id", "")).strip()
+                    size = str(raw.get("size", "")).strip()
+                    try:
+                        qty = int(raw.get("qty", 0))
+                    except (TypeError, ValueError):
+                        raise ValueError("كمية غير صالحة.")
+                    if size not in {"50", "100"} or qty < 1 or qty > 20:
+                        raise ValueError("حجم أو كمية غير صالحة.")
+
+                    row = conn.execute(
+                        "SELECT id, name, price_50, price_100, stock FROM products WHERE id = ?",
+                        (pid,),
+                    ).fetchone()
+                    if not row:
+                        raise ValueError(f"المنتج غير موجود: {pid}")
+
+                    needed = stock_needed.get(pid, 0) + qty
+                    if needed > row["stock"]:
+                        raise ValueError(f"المخزون غير كافٍ لعطر «{row['name']}» (المتوفر: {row['stock']}).")
+                    stock_needed[pid] = needed
+
+                    unit_price = row["price_50"] if size == "50" else row["price_100"]
+                    line_total = unit_price * qty
+                    subtotal += line_total
+                    normalized_items.append(
+                        {
+                            "id": row["id"],
+                            "name": row["name"],
+                            "size": int(size),
+                            "qty": qty,
+                            "unitPrice": unit_price,
+                            "lineTotal": line_total,
+                        }
+                    )
+
+                discount_amount = 0
+                applied_code = ""
+                if coupon_code:
+                    c_row = conn.execute(
+                        "SELECT code, percent FROM coupons WHERE code = ? AND active = 1",
+                        (coupon_code,),
+                    ).fetchone()
+                    if not c_row:
+                        raise ValueError("كود الخصم غير صحيح أو منتهي الصلاحية.")
+                    applied_code = c_row["code"]
+                    discount_amount = round(subtotal * c_row["percent"] / 100)
+
+                site_cfg = get_settings(conn)
+                free_ship = max(0, int(site_cfg.get("free_shipping_threshold") or FREE_SHIPPING_THRESHOLD))
+                ship_cost = max(0, int(site_cfg.get("shipping_fee") or SHIPPING_FEE))
+                discounted_sub = max(0, subtotal - discount_amount)
+                shipping_fee = 0 if discounted_sub >= free_ship else ship_cost
+                total = discounted_sub + shipping_fee
+
+                for pid, needed in stock_needed.items():
+                    conn.execute("UPDATE products SET stock = stock - ? WHERE id = ?", (needed, pid))
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO orders (
+                        customer_name, phone, governorate, address, notes,
+                        items_json, subtotal, discount_code, discount_amount,
+                        shipping_fee, total, status, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)
+                    """,
+                    (
+                        name, phone, gov, address, notes,
+                        json.dumps(normalized_items, ensure_ascii=False),
+                        subtotal, applied_code, discount_amount,
+                        shipping_fee, total, utc_now(),
+                    ),
+                )
+                order_id = cur.lastrowid
+                conn.commit()
+            except ValueError as exc:
+                conn.rollback()
+                return self.send_json({"error": str(exc)}, 400)
+
+        notify_telegram(order_id, name, phone, gov, total, normalized_items)
+        self.send_json(
+            {
+                "orderId": order_id,
+                "subtotal": subtotal,
+                "discountCode": applied_code,
+                "discountAmount": discount_amount,
+                "shippingFee": shipping_fee,
+                "total": total,
+                "status": "new",
+            },
+            201,
+        )
+
+    def handle_track_order(self, qs: dict) -> None:
+        raw_id = (qs.get("id") or [""])[0].strip().lstrip("#")
+        phone = normalize_phone((qs.get("phone") or [""])[0])
+        try:
+            order_id = int(raw_id)
+        except ValueError:
+            return self.send_json({"error": "أدخل رقم طلب صحيح."}, 400)
+        if not EG_PHONE_RE.match(phone):
+            return self.send_json({"error": "أدخل رقم الموبايل المستخدم في الطلب."}, 400)
+
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT id, customer_name, governorate, items_json, subtotal, discount_amount, shipping_fee, total, status, created_at FROM orders WHERE id = ? AND phone = ?",
+                (order_id, phone),
+            ).fetchone()
+        if not row:
+            return self.send_json({"error": "لم نجد طلباً مطابقاً لهذا الرقم والموبايل."}, 404)
+
+        self.send_json(
+            {
+                "order": {
+                    "id": row["id"],
+                    "name": row["customer_name"],
+                    "governorate": row["governorate"],
+                    "items": json.loads(row["items_json"]),
+                    "subtotal": row["subtotal"],
+                    "discountAmount": row["discount_amount"],
+                    "shippingFee": row["shipping_fee"],
+                    "total": row["total"],
+                    "status": row["status"],
+                    "createdAt": row["created_at"],
+                }
+            }
+        )
+
+    def handle_contact(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        name = str(data.get("name", "")).strip()
+        phone = normalize_phone(str(data.get("phone", "")))
+        email = str(data.get("email", "")).strip()
+        message = str(data.get("message", "")).strip()
+
+        if len(name) < 2:
+            return self.send_json({"error": "اكتب اسمك."}, 400)
+        if len(message) < 5:
+            return self.send_json({"error": "اكتب رسالتك بوضوح."}, 400)
+
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT INTO messages (name, phone, email, message, created_at) VALUES (?, ?, ?, ?, ?)",
+                (name, phone, email, message, utc_now()),
+            )
+        self.send_json({"ok": True, "message": "وصلت رسالتك بنجاح، سنتواصل معك قريباً."}, 201)
+
+    def handle_newsletter(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        email = str(data.get("email", "")).strip().lower()
+        if not EMAIL_RE.match(email):
+            return self.send_json({"error": "اكتب بريداً إلكترونياً صحيحاً."}, 400)
+
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO newsletter (email, created_at) VALUES (?, ?)",
+                (email, utc_now()),
+            )
+        self.send_json({"ok": True, "message": "تم تسجيل بريدك بنجاح في القائمة الموسمية."}, 201)
+
+    # ---------------- Admin API ----------------
+    def handle_admin_login(self) -> None:
+        ip = self.client_ip()
+        now = time.time()
+        with _LOGIN_LOCK:
+            attempts = [t for t in _FAILED_LOGINS.get(ip, []) if now - t < LOGIN_WINDOW_SEC]
+            _FAILED_LOGINS[ip] = attempts
+            if len(attempts) >= LOGIN_MAX_FAILS:
+                return self.send_json(
+                    {"error": "محاولات كثيرة خاطئة. انتظر 5 دقائق وحاول مرة أخرى."}, 429
+                )
+
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        password = str(data.get("password", ""))
+        if not hmac.compare_digest(password, ADMIN_PASSWORD):
+            with _LOGIN_LOCK:
+                _FAILED_LOGINS.setdefault(ip, []).append(now)
+            return self.send_json({"error": "كلمة المرور غير صحيحة."}, 401)
+
+        with _LOGIN_LOCK:
+            _FAILED_LOGINS.pop(ip, None)
+
+        token = secrets.token_urlsafe(32)
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT INTO admin_sessions (token, created_at) VALUES (?, ?)", (token, utc_now())
+            )
+        self.send_json({"token": token})
+
+    def handle_update_settings(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        updates: list[tuple[str, str]] = []
+        for k in DEFAULT_SETTINGS:
+            if k not in data:
+                continue
+            val = str(data[k]).strip()
+            if k in ("free_shipping_threshold", "shipping_fee"):
+                try:
+                    n = int(val)
+                except ValueError:
+                    return self.send_json({"error": f"القيمة يجب أن تكون رقماً: {k}"}, 400)
+                if n < 0:
+                    return self.send_json({"error": f"القيمة يجب أن تكون موجبة: {k}"}, 400)
+                val = str(n)
+            updates.append((k, val))
+
+        if not updates:
+            return self.send_json({"error": "لا توجد بيانات للتحديث."}, 400)
+
+        with get_conn() as conn:
+            for k, v in updates:
+                conn.execute(
+                    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (k, v),
+                )
+            fresh = get_settings(conn)
+        self.send_json({"ok": True, "settings": fresh})
+
+    def handle_admin_summary(self) -> None:
+        with get_conn() as conn:
+            orders_count = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+            revenue = conn.execute(
+                "SELECT COALESCE(SUM(total), 0) FROM orders WHERE status != 'cancelled'"
+            ).fetchone()[0]
+            products_count = conn.execute("SELECT COUNT(*) FROM products").fetchone()[0]
+            newsletter_count = conn.execute("SELECT COUNT(*) FROM newsletter").fetchone()[0]
+            messages_count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        self.send_json(
+            {
+                "ordersCount": orders_count,
+                "revenue": revenue,
+                "productsCount": products_count,
+                "newsletterCount": newsletter_count,
+                "messagesCount": messages_count,
+            }
+        )
+
+    def handle_admin_orders(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute("SELECT * FROM orders ORDER BY id DESC").fetchall()
+        orders = [
+            {
+                "id": r["id"],
+                "name": r["customer_name"],
+                "phone": r["phone"],
+                "governorate": r["governorate"],
+                "address": r["address"],
+                "notes": r["notes"],
+                "items": json.loads(r["items_json"]),
+                "subtotal": r["subtotal"],
+                "discountCode": r["discount_code"],
+                "discountAmount": r["discount_amount"],
+                "shippingFee": r["shipping_fee"],
+                "total": r["total"],
+                "status": r["status"],
+                "createdAt": r["created_at"],
+            }
+            for r in rows
+        ]
+        self.send_json({"orders": orders})
+
+    def handle_update_order(self, raw_id: str) -> None:
+        try:
+            order_id = int(raw_id)
+            data = self.read_json()
+        except ValueError:
+            return self.send_json({"error": "بيانات الطلب غير صالحة."}, 400)
+
+        new_status = str(data.get("status", "")).strip()
+        if new_status not in ALLOWED_STATUSES:
+            return self.send_json({"error": "حالة طلب غير صالحة."}, 400)
+
+        with get_conn() as conn:
+            row = conn.execute("SELECT status, items_json FROM orders WHERE id = ?", (order_id,)).fetchone()
+            if not row:
+                return self.send_json({"error": "الطلب غير موجود."}, 404)
+            old_status = row["status"]
+            items = json.loads(row["items_json"])
+            # Restore stock when cancelling; re-deduct if un-cancelling
+            if old_status != "cancelled" and new_status == "cancelled":
+                for i in items:
+                    conn.execute("UPDATE products SET stock = stock + ? WHERE id = ?", (int(i["qty"]), i["id"]))
+            elif old_status == "cancelled" and new_status != "cancelled":
+                for i in items:
+                    conn.execute("UPDATE products SET stock = MAX(0, stock - ?) WHERE id = ?", (int(i["qty"]), i["id"]))
+            conn.execute("UPDATE orders SET status = ? WHERE id = ?", (new_status, order_id))
+        self.send_json({"ok": True, "id": order_id, "status": new_status})
+
+    def handle_admin_newsletter(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute("SELECT id, email, created_at FROM newsletter ORDER BY id DESC").fetchall()
+        self.send_json(
+            {"subscribers": [{"id": r["id"], "email": r["email"], "createdAt": r["created_at"]} for r in rows]}
+        )
+
+    def handle_admin_messages(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute("SELECT * FROM messages ORDER BY id DESC").fetchall()
+        self.send_json(
+            {
+                "messages": [
+                    {
+                        "id": r["id"],
+                        "name": r["name"],
+                        "phone": r["phone"],
+                        "email": r["email"],
+                        "message": r["message"],
+                        "createdAt": r["created_at"],
+                    }
+                    for r in rows
+                ]
+            }
+        )
+
+    def handle_admin_reviews(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute(
+                """
+                SELECT r.id, r.product_id, COALESCE(p.name, r.product_id) AS product_name,
+                       r.author, r.rating, r.comment, r.created_at
+                FROM reviews r
+                LEFT JOIN products p ON p.id = r.product_id
+                ORDER BY r.id DESC
+                """
+            ).fetchall()
+        self.send_json(
+            {
+                "reviews": [
+                    {
+                        "id": r["id"],
+                        "productId": r["product_id"],
+                        "productName": r["product_name"],
+                        "author": r["author"],
+                        "rating": r["rating"],
+                        "comment": r["comment"],
+                        "createdAt": r["created_at"],
+                    }
+                    for r in rows
+                ]
+            }
+        )
+
+    def handle_delete_review(self, raw_id: str) -> None:
+        try:
+            rid = int(raw_id)
+        except ValueError:
+            return self.send_json({"error": "معرّف غير صالح."}, 400)
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM reviews WHERE id = ?", (rid,))
+            if cur.rowcount == 0:
+                return self.send_json({"error": "التقييم غير موجود."}, 404)
+        self.send_json({"ok": True})
+
+    def handle_admin_coupons(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute("SELECT code, percent, active, created_at FROM coupons ORDER BY created_at DESC").fetchall()
+        self.send_json(
+            {
+                "coupons": [
+                    {"code": r["code"], "percent": r["percent"], "active": bool(r["active"]), "createdAt": r["created_at"]}
+                    for r in rows
+                ]
+            }
+        )
+
+    def handle_create_coupon(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        code = str(data.get("code", "")).strip().upper()
+        try:
+            percent = int(data.get("percent", 0))
+        except (TypeError, ValueError):
+            percent = 0
+        if not COUPON_RE.match(code) or percent < 1 or percent > 90:
+            return self.send_json({"error": "الكود يجب أن يكون حروف/أرقام إنجليزية (3-20) والنسبة بين 1 و90."}, 400)
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO coupons (code, percent, active, created_at) VALUES (?, ?, 1, ?)",
+                (code, percent, utc_now()),
+            )
+        self.send_json({"ok": True, "code": code, "percent": percent}, 201)
+
+    def handle_delete_coupon(self, code: str) -> None:
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM coupons WHERE code = ?", (code.upper(),))
+            if cur.rowcount == 0:
+                return self.send_json({"error": "الكود غير موجود."}, 404)
+        self.send_json({"ok": True})
+
+    def handle_upload_image(self) -> None:
+        try:
+            data = self.read_json(max_bytes=8_000_000)
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        data_url = str(data.get("dataUrl", ""))
+        m = re.match(r"^data:image/(jpeg|jpg|png|webp);base64,(.+)$", data_url, re.DOTALL)
+        if not m:
+            return self.send_json({"error": "ارفع صورة بصيغة JPG أو PNG أو WebP فقط."}, 400)
+
+        ext = "jpg" if m.group(1) in ("jpeg", "jpg") else m.group(1)
+        try:
+            raw_bytes = base64.b64decode(m.group(2), validate=True)
+        except Exception:
+            return self.send_json({"error": "بيانات الصورة تالفة."}, 400)
+
+        if len(raw_bytes) == 0 or len(raw_bytes) > 5 * 1024 * 1024:
+            return self.send_json({"error": "الحد الأقصى لحجم الصورة 5 ميجابايت."}, 400)
+
+        images_dir = BASE_DIR / "images"
+        images_dir.mkdir(exist_ok=True)
+        filename = f"prod-{secrets.token_hex(6)}.{ext}"
+        (images_dir / filename).write_bytes(raw_bytes)
+        self.send_json({"path": f"images/{filename}"}, 201)
+
+    def handle_create_product(self) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        pid = re.sub(r"[^a-z0-9-]+", "-", str(data.get("id", "")).strip().lower()).strip("-")
+        name = str(data.get("name", "")).strip()
+        category = str(data.get("category", "oud")).strip()
+        family = str(data.get("family", "عود وشرقي")).strip()
+        badge = str(data.get("badge", "")).strip()
+        image = str(data.get("image", "images/hero-oud.jpg")).strip()
+        short_notes = str(data.get("shortNotes", "")).strip()
+        description = str(data.get("description", "")).strip()
+        story = str(data.get("story", "")).strip()
+        top_notes = str(data.get("topNotes", "")).strip()
+        heart_notes = str(data.get("heartNotes", "")).strip()
+        base_notes = str(data.get("baseNotes", "")).strip()
+        try:
+            price_50 = int(data.get("price50", 0))
+            price_100 = int(data.get("price100", 0))
+            stock = int(data.get("stock", 20))
+        except (TypeError, ValueError):
+            return self.send_json({"error": "الأسعار والمخزون يجب أن تكون أرقاماً."}, 400)
+
+        if not pid or not name or price_50 <= 0 or price_100 <= 0:
+            return self.send_json({"error": "أدخل المعرّف والاسم والسعرين بشكل صحيح."}, 400)
+
+        with get_conn() as conn:
+            if conn.execute("SELECT 1 FROM products WHERE id = ?", (pid,)).fetchone():
+                return self.send_json({"error": "يوجد عطر بنفس المعرّف بالفعل."}, 409)
+            conn.execute(
+                """
+                INSERT INTO products (
+                    id, name, category, family, badge, image, short_notes,
+                    description, story, top_notes, heart_notes, base_notes,
+                    longevity, sillage, price_50, price_100, stock, featured, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 85, 75, ?, ?, ?, 0, ?)
+                """,
+                (
+                    pid, name, category, family, badge, image, short_notes,
+                    description, story, top_notes, heart_notes, base_notes,
+                    price_50, price_100, stock, utc_now(),
+                ),
+            )
+            row = conn.execute("SELECT * FROM products WHERE id = ?", (pid,)).fetchone()
+        self.send_json({"product": row_to_product(row)}, 201)
+
+    def handle_update_product(self, product_id: str) -> None:
+        try:
+            data = self.read_json()
+        except ValueError as exc:
+            return self.send_json({"error": str(exc)}, 400)
+
+        updates = []
+        params: list = []
+        for key, col in (
+            ("price50", "price_50"),
+            ("price100", "price_100"),
+            ("stock", "stock"),
+            ("longevity", "longevity"),
+            ("sillage", "sillage"),
+        ):
+            if key in data:
+                try:
+                    val = int(data[key])
+                except (TypeError, ValueError):
+                    return self.send_json({"error": f"قيمة غير صالحة لـ {key}."}, 400)
+                if val < 0:
+                    return self.send_json({"error": f"قيمة غير صالحة لـ {key}."}, 400)
+                updates.append(f"{col} = ?")
+                params.append(val)
+
+        for key, col in (
+            ("name", "name"),
+            ("category", "category"),
+            ("family", "family"),
+            ("badge", "badge"),
+            ("image", "image"),
+            ("shortNotes", "short_notes"),
+            ("description", "description"),
+            ("story", "story"),
+            ("topNotes", "top_notes"),
+            ("heartNotes", "heart_notes"),
+            ("baseNotes", "base_notes"),
+        ):
+            if key in data:
+                updates.append(f"{col} = ?")
+                params.append(str(data[key]).strip())
+
+        if "featured" in data:
+            updates.append("featured = ?")
+            params.append(1 if data["featured"] else 0)
+
+        if not updates:
+            return self.send_json({"error": "لا توجد بيانات للتحديث."}, 400)
+
+        params.append(product_id)
+        with get_conn() as conn:
+            cur = conn.execute(f"UPDATE products SET {', '.join(updates)} WHERE id = ?", params)
+            if cur.rowcount == 0:
+                return self.send_json({"error": "العطر غير موجود."}, 404)
+            row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+        self.send_json({"product": row_to_product(row)})
+
+    def handle_delete_product(self, product_id: str) -> None:
+        with get_conn() as conn:
+            cur = conn.execute("DELETE FROM products WHERE id = ?", (product_id,))
+            if cur.rowcount == 0:
+                return self.send_json({"error": "العطر غير موجود."}, 404)
+        self.send_json({"ok": True})
+
+    # ---------------- Static files ----------------
+    def serve_static(self, req_path: str) -> None:
+        rel = "index.html" if req_path in ("/", "") else req_path.lstrip("/")
+        if rel.startswith(".") or "/." in rel:
+            return self.send_error(HTTPStatus.FORBIDDEN)
+        target = (BASE_DIR / rel).resolve()
+        try:
+            target.relative_to(BASE_DIR)
+        except ValueError:
+            return self.send_error(HTTPStatus.FORBIDDEN)
+
+        if target.suffix.lower() in {".py", ".db", ".sqlite", ".zip", ".json", ".md"}:
+            return self.send_error(HTTPStatus.FORBIDDEN)
+        if not target.is_file():
+            return self.send_error(HTTPStatus.NOT_FOUND)
+
+        mime, _ = mimetypes.guess_type(str(target))
+        data = target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", f"{mime or 'application/octet-stream'}")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def main() -> None:
+    init_db()
+    server = ThreadingHTTPServer((HOST, PORT), SajaHandler)
+    print(f"Saja Perfumes server running at http://{HOST}:{PORT}")
+    print(f"Admin dashboard: http://localhost:{PORT}/admin.html  (password: {ADMIN_PASSWORD})")
+    print("Default coupon: SAJA10 (10% off)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down...")
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

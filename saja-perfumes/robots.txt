@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: http://nl-ams04.altare.global:27574/sitemap.xml
