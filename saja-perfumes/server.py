@@ -330,7 +330,8 @@ def admin_permission_for_request(path: str, method: str) -> str | None:
         return "support.write" if method in {"POST", "PATCH", "DELETE"} else "support.read"
     if path.startswith("/api/admin/auth-events"): return "security.read"
     if path.startswith("/api/admin/settings"): return "settings.write"
-    return None
+    if path == "/api/admin/me": return None
+    return "owner.only"
 
 def admin_role_allows(role: str, permission: str | None) -> bool:
     return True if role == "owner" or permission is None else permission in ADMIN_ROLES.get(role, set())
