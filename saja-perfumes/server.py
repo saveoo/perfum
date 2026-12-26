@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hmac
 import hashlib
+import ipaddress
 from html import escape as html_escape
 import json
 import mimetypes
@@ -37,6 +38,8 @@ PORT = int(os.environ.get("PORT") or os.environ.get("SERVER_PORT") or "8000")
 ADMIN_PASSWORD = os.environ.get("SAJA_ADMIN_PASS", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+TRUSTED_PROXY_IPS = tuple(ip.strip() for ip in os.environ.get("SAJA_TRUSTED_PROXY_IPS", "").split(",") if ip.strip())
+AUTH_LOG_RETENTION_DAYS = 180
 FREE_SHIPPING_THRESHOLD = 800
 SHIPPING_FEE = 60
 ALLOWED_STATUSES = {"new", "confirmed", "shipped", "delivered", "cancelled"}
@@ -287,6 +290,15 @@ def init_db() -> None:
                 expires_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS auth_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                event_type TEXT NOT NULL,
+                ip_address TEXT NOT NULL DEFAULT 'unknown',
+                user_agent TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 customer_name TEXT NOT NULL,
@@ -352,6 +364,8 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders(created_at);
             CREATE INDEX IF NOT EXISTS idx_products_stock ON products(stock);
             CREATE INDEX IF NOT EXISTS idx_customer_sessions_expiry ON customer_sessions(expires_at);
+            CREATE INDEX IF NOT EXISTS idx_auth_events_ip_time ON auth_events(ip_address, event_type, created_at);
+            CREATE INDEX IF NOT EXISTS idx_auth_events_user_time ON auth_events(user_id, created_at);
             """
         )
         # Safe migrations for pre-existing saja.db
@@ -362,6 +376,8 @@ def init_db() -> None:
         _ensure_column(conn, "reviews", "order_id", "INTEGER REFERENCES orders(id)")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_reviews_user_product ON reviews(user_id, product_id) WHERE user_id IS NOT NULL")
         conn.execute("DELETE FROM customer_sessions WHERE expires_at <= ?", (utc_now(),))
+        auth_cutoff = (datetime.now(timezone.utc) - timedelta(days=AUTH_LOG_RETENTION_DAYS)).isoformat(timespec="seconds")
+        conn.execute("DELETE FROM auth_events WHERE created_at < ?", (auth_cutoff,))
         _ensure_column(conn, "admin_sessions", "expires_at", "TEXT NOT NULL DEFAULT ''")
         conn.execute("DELETE FROM admin_sessions WHERE expires_at = '' OR expires_at <= ?", (utc_now(),))
         for k, v in DEFAULT_SETTINGS.items():
@@ -609,7 +625,28 @@ class SajaHandler(BaseHTTPRequestHandler):
         return data
 
     def client_ip(self) -> str:
-        return self.client_address[0] if self.client_address else "unknown"
+        peer = self.client_address[0] if self.client_address else "unknown"
+        try:
+            peer_ip = ipaddress.ip_address(peer)
+        except ValueError:
+            return "unknown"
+        # Trust forwarded IP headers only from explicitly configured reverse proxies.
+        if any(peer_ip in ipaddress.ip_network(cidr, strict=False) for cidr in TRUSTED_PROXY_IPS):
+            forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            try:
+                return str(ipaddress.ip_address(forwarded))
+            except ValueError:
+                pass
+        return str(peer_ip)
+
+    def record_auth_event(self, event_type: str, user_id: int | None = None) -> None:
+        ip = self.client_ip()[:64]
+        user_agent = self.headers.get("User-Agent", "")[:300]
+        with get_conn() as conn:
+            conn.execute(
+                "INSERT INTO auth_events (user_id, event_type, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?)",
+                (user_id, event_type, ip, user_agent, utc_now()),
+            )
 
     def is_admin(self) -> bool:
         auth = self.headers.get("Authorization", "")
@@ -648,15 +685,17 @@ class SajaHandler(BaseHTTPRequestHandler):
         return value + ("; Secure" if secure else "")
 
     def auth_rate_limited(self, key: str) -> bool:
-        now = time.time()
-        with _LOGIN_LOCK:
-            attempts = [t for t in _FAILED_USER_LOGINS.get(key, []) if now - t < LOGIN_WINDOW_SEC]
-            _FAILED_USER_LOGINS[key] = attempts
-            return len(attempts) >= LOGIN_MAX_FAILS
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=LOGIN_WINDOW_SEC)).isoformat(timespec="seconds")
+        ip = key.split(":", 1)[0]
+        with get_conn() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM auth_events WHERE ip_address = ? AND event_type IN ('login_failed', 'register_failed') AND created_at >= ?",
+                (ip, cutoff),
+            ).fetchone()[0]
+        return int(count) >= LOGIN_MAX_FAILS
 
-    def record_auth_failure(self, key: str) -> None:
-        with _LOGIN_LOCK:
-            _FAILED_USER_LOGINS.setdefault(key, []).append(time.time())
+    def record_auth_failure(self, key: str, event_type: str = "login_failed", user_id: int | None = None) -> None:
+        self.record_auth_event(event_type, user_id)
 
     def require_admin(self) -> bool:
         if not self.is_admin():
@@ -676,6 +715,8 @@ class SajaHandler(BaseHTTPRequestHandler):
             return self.send_json({"user": dict(user) if user else None})
         if path == "/api/account/orders":
             return self.handle_customer_orders()
+        if path == "/api/account/security-events":
+            return self.handle_customer_security_events()
         if path == "/api/products":
             return self.handle_list_products(qs)
         if path == "/api/settings":
@@ -694,6 +735,10 @@ class SajaHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/orders":
             if self.require_admin():
                 return self.handle_admin_orders()
+            return
+        if path == "/api/admin/auth-events":
+            if self.require_admin():
+                return self.handle_admin_auth_events()
             return
         if path == "/api/admin/newsletter":
             if self.require_admin():
@@ -929,7 +974,9 @@ class SajaHandler(BaseHTTPRequestHandler):
                     (hashlib.sha256(token.encode("utf-8")).hexdigest(), user_id, utc_now(), expires),
                 )
         except sqlite3.IntegrityError:
+            self.record_auth_failure(key, "register_failed")
             return self.send_json({"error": "هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من إنشاء حساب جديد."}, 409)
+        self.record_auth_event("register_success", user_id)
         return self.send_json(
             {"ok": True, "user": {"id": user_id, "name": name, "email": email}},
             201, {"Set-Cookie": self.customer_cookie(token, USER_SESSION_DAYS * 86400)},
@@ -948,7 +995,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         with get_conn() as conn:
             user = conn.execute("SELECT id, name, email, password_hash FROM users WHERE email = ? COLLATE NOCASE", (email,)).fetchone()
             if not user or not verify_customer_password(password, user["password_hash"]):
-                self.record_auth_failure(key)
+                self.record_auth_failure(key, "login_failed", user["id"] if user else None)
                 return self.send_json({"error": "البريد الإلكتروني أو كلمة المرور غير صحيحة."}, 401)
             token = secrets.token_urlsafe(32)
             expires = (datetime.now(timezone.utc) + timedelta(days=USER_SESSION_DAYS)).isoformat(timespec="seconds")
@@ -958,6 +1005,7 @@ class SajaHandler(BaseHTTPRequestHandler):
             )
         with _LOGIN_LOCK:
             _FAILED_USER_LOGINS.pop(key, None)
+        self.record_auth_event("login_success", user["id"])
         return self.send_json(
             {"ok": True, "user": {"id": user["id"], "name": user["name"], "email": user["email"]}},
             200, {"Set-Cookie": self.customer_cookie(token, USER_SESSION_DAYS * 86400)},
@@ -973,8 +1021,30 @@ class SajaHandler(BaseHTTPRequestHandler):
         if token:
             token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
             with get_conn() as conn:
+                session = conn.execute("SELECT user_id FROM customer_sessions WHERE token_hash = ?", (token_hash,)).fetchone()
                 conn.execute("DELETE FROM customer_sessions WHERE token_hash = ?", (token_hash,))
+            if session:
+                self.record_auth_event("logout", session["user_id"])
         return self.send_json({"ok": True}, 200, {"Set-Cookie": self.customer_cookie("", 0)})
+
+    def handle_customer_security_events(self) -> None:
+        with get_conn() as conn:
+            user = self.current_customer(conn)
+            if not user:
+                return self.send_json({"error": "يرجى تسجيل الدخول أولاً."}, 401)
+            rows = conn.execute(
+                """SELECT event_type, ip_address, user_agent, created_at
+                   FROM auth_events WHERE user_id = ?
+                   AND event_type IN ('login_success', 'register_success', 'logout')
+                   ORDER BY id DESC LIMIT 10""",
+                (user["id"],),
+            ).fetchall()
+        labels = {"login_success": "تسجيل دخول", "register_success": "إنشاء الحساب", "logout": "تسجيل خروج"}
+        self.send_json({"events": [
+            {"event": labels.get(r["event_type"], "نشاط الحساب"), "ip": r["ip_address"],
+             "device": r["user_agent"], "createdAt": r["created_at"]}
+            for r in rows
+        ]})
 
     def handle_customer_orders(self) -> None:
         with get_conn() as conn:
@@ -1237,6 +1307,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(password, ADMIN_PASSWORD):
             with _LOGIN_LOCK:
                 _FAILED_LOGINS.setdefault(ip, []).append(now)
+            self.record_auth_event("admin_login_failed")
             return self.send_json({"error": "كلمة المرور غير صحيحة."}, 401)
 
         with _LOGIN_LOCK:
@@ -1253,6 +1324,7 @@ class SajaHandler(BaseHTTPRequestHandler):
                 "INSERT INTO admin_sessions (token, created_at, expires_at) VALUES (?, ?, ?)",
                 (token, utc_now(), expires_at),
             )
+        self.record_auth_event("admin_login_success")
         self.send_json({"token": token, "expiresAt": expires_at})
 
     def handle_admin_logout(self) -> None:
@@ -1261,6 +1333,7 @@ class SajaHandler(BaseHTTPRequestHandler):
         if token:
             with get_conn() as conn:
                 conn.execute("DELETE FROM admin_sessions WHERE token = ?", (token,))
+            self.record_auth_event("admin_logout")
         self.send_json({"ok": True})
 
     def handle_update_settings(self) -> None:
@@ -1300,6 +1373,27 @@ class SajaHandler(BaseHTTPRequestHandler):
         with get_conn() as conn:
             summary = build_dashboard_summary(conn)
         self.send_json(summary)
+
+    def handle_admin_auth_events(self) -> None:
+        with get_conn() as conn:
+            rows = conn.execute(
+                """SELECT e.id, e.event_type, e.ip_address, e.user_agent, e.created_at,
+                          COALESCE(u.name, '—') AS user_name
+                   FROM auth_events e LEFT JOIN users u ON u.id = e.user_id
+                   ORDER BY e.id DESC LIMIT 200"""
+            ).fetchall()
+        labels = {
+            "login_success": "دخول ناجح", "login_failed": "دخول فاشل",
+            "register_success": "إنشاء حساب", "register_failed": "محاولة تسجيل فاشلة",
+            "logout": "تسجيل خروج", "admin_login_success": "دخول إدارة ناجح",
+            "admin_login_failed": "دخول إدارة فاشل", "admin_logout": "خروج إدارة",
+        }
+        self.send_json({"events": [
+            {"id": r["id"], "event": labels.get(r["event_type"], r["event_type"]),
+             "user": r["user_name"], "ip": r["ip_address"],
+             "device": r["user_agent"], "createdAt": r["created_at"]}
+            for r in rows
+        ]})
 
     def handle_admin_orders(self) -> None:
         with get_conn() as conn:
