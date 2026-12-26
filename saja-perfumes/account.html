@@ -59,7 +59,9 @@
     (() => {
       const root = document.getElementById("account-root");
       const params = new URLSearchParams(location.search);
-      const next = params.get("next") === "checkout.html" ? "checkout.html" : "";
+      const requestedNext = params.get("next") || "";
+      const next = requestedNext === "checkout.html" || /^product\.html\?id=[a-z0-9-]+$/.test(requestedNext)
+        ? requestedNext : "";
       const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       })[ch]);
