@@ -46,9 +46,9 @@ COUPON_RE = re.compile(r"^[A-Z0-9_-]{3,20}$")
 
 def detect_image_extension(raw_bytes: bytes) -> str | None:
     """Return the actual image type using file signatures, not the client MIME label."""
-    if raw_bytes.startswith(b"\\xff\\xd8\\xff"):
+    if raw_bytes.startswith(b"\xff\xd8\xff"):
         return "jpg"
-    if raw_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
         return "png"
     if len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
         return "webp"
