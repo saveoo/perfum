@@ -250,7 +250,7 @@ mod tests {
             "01012345678",
             "الجيزة",
             950,
-            &[json!({"name":"عود سَجَى","size":50,"qty":2})],
+            &[json!({"name":"عود سَجَى","size":"50","qty":2})],
         );
         assert!(message.contains("طلب جديد #42"));
         assert!(message.contains("العميل: عميل"));
