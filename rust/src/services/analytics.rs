@@ -294,7 +294,7 @@ mod maintenance_tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn fixture() -> sqlx::SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(4)
+        let pool = SqlitePoolOptions::new().max_connections(1)
             .connect("sqlite::memory:").await.unwrap();
         for sql in [
             "CREATE TABLE analytics_meta(id INTEGER PRIMARY KEY,start_date TEXT NOT NULL,last_cleanup_date TEXT)",
