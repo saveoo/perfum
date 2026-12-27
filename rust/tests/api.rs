@@ -561,7 +561,7 @@ async fn support_staff_can_manage_messages_and_newsletter_with_audit_and_safe_cs
     ).execute(&pool).await.unwrap();
     sqlx::query(
         "INSERT INTO newsletter(id,email,created_at) VALUES
-         (3,'=HYPERLINK(""https://evil.example"")','2026-12-21'),
+         (3,'=HYPERLINK(https://evil.example)','2026-12-21'),
          (4,'safe@example.com','2026-12-22')",
     ).execute(&pool).await.unwrap();
 
