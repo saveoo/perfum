@@ -212,6 +212,10 @@
         ["delivered", "تم التوصيل"]
       ];
       const fmt = (n) => `${Number(n).toLocaleString("en-US")} ج.م`;
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => {
+        const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+        return entities[ch];
+      });
       const form = document.getElementById("track-form");
       const errEl = document.getElementById("track-error");
       const resEl = document.getElementById("track-result");
@@ -243,12 +247,12 @@
             <div class="track-result">
               <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px;">
                 <h2 style="margin:0; font-family:var(--font-display); font-size:1.6rem;">الطلب #${o.id}</h2>
-                <small style="color:var(--ink-muted);">${o.createdAt.replace("T", " ").replace("Z", "")}</small>
+                <small style="color:var(--ink-muted);">${escapeHtml(o.createdAt.replace("T", " ").replace("Z", ""))}</small>
               </div>
               ${statusHtml}
-              <div class="track-row"><span>العميل</span><strong>${o.name}</strong></div>
-              <div class="track-row"><span>المحافظة</span><span>${o.governorate}</span></div>
-              ${o.items.map((i) => `<div class="track-row"><span>${i.name} (${i.size} مل × ${i.qty})</span><strong>${fmt(i.lineTotal)}</strong></div>`).join("")}
+              <div class="track-row"><span>العميل</span><strong>${escapeHtml(o.name)}</strong></div>
+              <div class="track-row"><span>المحافظة</span><span>${escapeHtml(o.governorate)}</span></div>
+              ${o.items.map((i) => `<div class="track-row"><span>${escapeHtml(i.name)} (${escapeHtml(i.size)} مل × ${escapeHtml(i.qty)})</span><strong>${fmt(i.lineTotal)}</strong></div>`).join("")}
               ${o.discountAmount ? `<div class="track-row"><span>الخصم</span><span>− ${fmt(o.discountAmount)}</span></div>` : ""}
               <div class="track-row"><span>الشحن</span><span>${o.shippingFee === 0 ? "مجاني" : fmt(o.shippingFee)}</span></div>
               <div class="track-row" style="font-size:1.05rem;"><strong>الإجمالي</strong><strong>${fmt(o.total)}</strong></div>
