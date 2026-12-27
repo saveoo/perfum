@@ -16,9 +16,7 @@ Before adding migrations:
 
 ## Order idempotency (0001)
 
-Apply `0001_order_idempotency.sql` to the existing SQLite database before deploying a Rust
-binary that requires idempotency keys. This migration is additive: it creates a separate
-idempotency ledger and does not alter or delete legacy customer, product, or order records.
+The Rust service applies `0001_order_idempotency.sql` automatically after verifying that the configured SQLite database file already exists. This migration is additive and idempotent: it creates a separate idempotency ledger and does not alter or delete legacy customer, product, or order records.
 
 Run against a verified backup first, inspect the resulting schema, and rehearse rollback by
 restoring the pre-migration backup. Do not deploy the new checkout handler until this migration
