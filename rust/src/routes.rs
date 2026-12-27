@@ -12,7 +12,8 @@ use tower_http::{services::ServeDir, trace::TraceLayer};
 use crate::{
     error::AppError,
     services::{
-        admin, admin_orders, analytics, auth, communication, coupons, orders, products, reviews, settings,
+        admin, admin_orders, analytics, auth, communication, coupons, orders, products, reviews,
+        settings,
     },
 };
 
