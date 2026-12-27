@@ -137,7 +137,7 @@ test("customer and administrator sessions work with synthetic credentials", asyn
   await page.locator("#login-form button[type=submit]").click();
   await expect(page.locator("#dashboard-view")).toBeVisible();
   await expect(page.locator("#login-view")).toBeHidden();
-  await expect(page.locator("#tab-content")).not.toBeEmpty();
+  await expect(page.locator("#overview-view")).toContainText("الطلبات");
   await page.locator('[data-tab="orders"]').click();
   await expect(page.locator("#tab-content")).toContainText("الطلبات");
 });
