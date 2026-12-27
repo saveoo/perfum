@@ -1,6 +1,7 @@
 use axum::{
     Json,
     extract::{Path, Query, State},
+    response::Html,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
@@ -11,6 +12,11 @@ use crate::{error::AppError, routes::AppState};
 pub struct ProductQuery {
     category: Option<String>,
     q: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ProductPageQuery {
+    id: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +62,141 @@ struct ProductPrices {
     size_50: i64,
     #[serde(rename = "100")]
     size_100: i64,
+}
+
+
+/// Render the legacy product page with crawlable metadata from the authoritative
+/// SQLite record. The storefront JavaScript remains unchanged and hydrates the
+/// same product detail UI after the HTML response is received.
+pub async fn seo_product_page(
+    State(state): State<AppState>,
+    Query(query): Query<ProductPageQuery>,
+) -> Result<Html<String>, AppError> {
+    let id = query.id.trim();
+    if id.is_empty() || id.len() > 120 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(AppError::NotFound("العطر غير موجود."));
+    }
+    let row = sqlx::query("SELECT * FROM products WHERE id=? AND COALESCE(archived,0)=0")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(AppError::NotFound("العطر غير موجود."))?;
+    let product = map_product(&row)?;
+    let document_path = std::env::var_os("SAJA_STATIC_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("../saja-perfumes"))
+        .join("product.html");
+    let document = std::fs::read_to_string(document_path)
+        .map_err(|_| AppError::Internal("تعذّر تحميل صفحة المنتج."))?;
+    let rendered = render_product_seo(
+        &document,
+        id,
+        &product.name,
+        &product.short_notes,
+        &product.description,
+        &product.family,
+        &product.image,
+        product.prices.size_50,
+        product.prices.size_100,
+        product.stock,
+    );
+    Ok(Html(rendered))
+}
+
+fn html_escape(value: &str) -> String {
+    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+        .replace('"', "&quot;").replace('\'', "&#39;")
+}
+
+fn url_component(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn set_tag_value(document: &mut String, prefix: &str, suffix: &str, value: &str) {
+    let Some(start) = document.find(prefix).map(|i| i + prefix.len()) else { return };
+    let Some(end_rel) = document[start..].find(suffix) else { return };
+    document.replace_range(start..start + end_rel, &html_escape(value));
+}
+
+fn render_product_seo(
+    document: &str,
+    product_id: &str,
+    name: &str,
+    short_notes: &str,
+    description: &str,
+    family: &str,
+    image: &str,
+    price_50: i64,
+    price_100: i64,
+    stock: i64,
+) -> String {
+    let description = [short_notes.trim(), description.trim()].into_iter()
+        .filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+    let description: String = description.chars().take(300).collect();
+    let title = format!("{name} — سَجَى");
+    let canonical = format!("https://perfum.go.altare.global/product.html?id={}", url_component(product_id));
+    let image = image.trim();
+    let image_url = if image.starts_with("https://") {
+        image.to_owned()
+    } else {
+        format!("https://perfum.go.altare.global/{}", image.trim_start_matches('/'))
+    };
+    let prices = [price_50, price_100].into_iter().filter(|p| *p > 0).collect::<Vec<_>>();
+    let mut schema = serde_json::json!({
+        "@context":"https://schema.org",
+        "@type":"Product",
+        "name":name,
+        "description":description,
+        "image":[image_url],
+        "sku":product_id,
+        "category":family,
+        "brand":{"@type":"Brand","name":"سَجَى"}
+    });
+    if let (Some(low), Some(high)) = (prices.iter().min(), prices.iter().max()) {
+        schema["offers"] = serde_json::json!({
+            "@type":"AggregateOffer",
+            "priceCurrency":"EGP",
+            "lowPrice":low,
+            "highPrice":high,
+            "offerCount":prices.len(),
+            "availability":if stock > 0 {"https://schema.org/InStock"} else {"https://schema.org/OutOfStock"},
+            "url":canonical
+        });
+    }
+    let mut html = document.to_owned();
+    if let Some(start) = html.to_ascii_lowercase().find("<title>") {
+        if let Some(end_rel) = html[start..].to_ascii_lowercase().find("</title>") {
+            let end = start + end_rel + "</title>".len();
+            html.replace_range(start..end, &format!("<title>{}</title>", html_escape(&title)));
+        }
+    }
+    set_tag_value(&mut html, r#"<meta name="description" content=""#, "\"", &description);
+    set_tag_value(&mut html, r#"<link rel="canonical" href=""#, "\"", &canonical);
+    set_tag_value(&mut html, r#"<meta property="og:type" content=""#, "\"", "product");
+    set_tag_value(&mut html, r#"<meta property="og:title" content=""#, "\"", &title);
+    set_tag_value(&mut html, r#"<meta property="og:description" content=""#, "\"", &description);
+    set_tag_value(&mut html, r#"<meta property="og:url" content=""#, "\"", &canonical);
+    set_tag_value(&mut html, r#"<meta property="og:image" content=""#, "\"", &image_url);
+    set_tag_value(&mut html, r#"<meta name="twitter:title" content=""#, "\"", &title);
+    set_tag_value(&mut html, r#"<meta name="twitter:description" content=""#, "\"", &description);
+    set_tag_value(&mut html, r#"<meta name="twitter:image" content=""#, "\"", &image_url);
+    if !html.contains(r#"id="product-jsonld""#) {
+        let json = serde_json::to_string(&schema).unwrap_or_else(|_| "{}".to_owned())
+            .replace('&', "\\u0026").replace('<', "\\u003c").replace('>', "\\u003e");
+        let script = format!(r#"<script id="product-jsonld" type="application/ld+json">{json}</script>"#);
+        if let Some(head_end) = html.to_ascii_lowercase().find("</head>") {
+            html.insert_str(head_end, &script);
+        }
+    }
+    html
 }
 
 pub async fn list_public(
