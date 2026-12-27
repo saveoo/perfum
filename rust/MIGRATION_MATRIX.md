@@ -42,7 +42,7 @@ Admin roles are checked server-side. Unknown roles receive no permissions. All p
 
 - [ ] Complete admin business APIs (orders, customers, reports, catalog, coupons, messages, reviews, newsletter, settings, staff read-only listing, and image upload have Rust routes; staff mutations remain intentionally gated pending explicit owner approval; image upload still needs a full browser/storage integration test).
 - [ ] Add exhaustive login-throttling and contract tests for owner/staff/TOTP/role permissions.
-- [ ] Test schema compatibility against synthetic legacy schema fixtures.
+- [x] Test schema compatibility against synthetic legacy schema fixtures (additive legacy columns/tables, gift-message preservation, status-history backfill, repeated startup).
 - [ ] Verify backup and rehearse migration without production data.
 - [ ] Browser-test storefront, checkout, account, tracking and admin.
 - [ ] Explicit release approval before production cutover.
