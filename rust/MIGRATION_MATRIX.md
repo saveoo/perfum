@@ -88,7 +88,7 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | Checkout idempotency key | Implemented; persisted in session storage until a definitive response |
 | Request fingerprint | Implemented with SHA-256; key reuse with different payload is rejected |
 | Transactional ledger | Implemented in Rust; order, stock changes, status history, and replay response commit atomically |
-| SQLite schema migration | Added as `rust/migrations/0001_order_idempotency.sql`; manual application required |
+| SQLite schema migration | Additive migrations `0001` and `0002` applied automatically at startup; rehearse against a protected backup before cutover |
 | Production rollout | Not performed; startup applies it automatically; rehearse startup and checkout against a protected backup before cutover |
 
 
