@@ -317,4 +317,233 @@ mod tests {
         });
         assert!(message.chars().count() <= 3900);
     }
+
+    use super::process_outbox_with_endpoint;
+    use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
+    use serde_json::Value;
+    use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
+    use std::{
+        collections::VecDeque,
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
+    use tokio::net::TcpListener;
+
+    #[derive(Clone)]
+    struct MockTelegram {
+        statuses: Arc<Mutex<VecDeque<StatusCode>>>,
+        requests: Arc<AtomicUsize>,
+        delay: Duration,
+    }
+
+    async fn mock_send(
+        State(mock): State<MockTelegram>,
+        Json(_payload): Json<Value>,
+    ) -> (StatusCode, Json<Value>) {
+        mock.requests.fetch_add(1, Ordering::SeqCst);
+        tokio::time::sleep(mock.delay).await;
+        let status = mock
+            .statuses
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(StatusCode::OK);
+        (status, Json(json!({"ok": status.is_success()})))
+    }
+
+    async fn mock_server(
+        statuses: Vec<StatusCode>,
+        delay: Duration,
+    ) -> (String, MockTelegram) {
+        let mock = MockTelegram {
+            statuses: Arc::new(Mutex::new(statuses.into())),
+            requests: Arc::new(AtomicUsize::new(0)),
+            delay,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let app = Router::new()
+            .route("/bot{token}/sendMessage", post(mock_send))
+            .with_state(mock.clone());
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        (format!("http://{address}"), mock)
+    }
+
+    async fn outbox_fixture(status: &str, attempts: i64, locked_at: &str) -> SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TABLE orders(
+                id INTEGER PRIMARY KEY,
+                customer_name TEXT NOT NULL,
+                phone TEXT NOT NULL,
+                governorate TEXT NOT NULL,
+                total INTEGER NOT NULL,
+                items_json TEXT NOT NULL
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "CREATE TABLE order_notification_outbox(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_id INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                attempts INTEGER NOT NULL,
+                next_attempt_at TEXT NOT NULL,
+                locked_at TEXT NOT NULL,
+                last_error TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                sent_at TEXT NOT NULL DEFAULT ''
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO orders(id,customer_name,phone,governorate,total,items_json)
+             VALUES(1,'Synthetic customer','01012345678','Giza',950,
+                    '[{"name":"Synthetic oud","size":"50","qty":1}]')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO order_notification_outbox
+             (order_id,status,attempts,next_attempt_at,locked_at,last_error,created_at)
+             VALUES(1,?,?, '2000-01-01T00:00:00Z',?,'','2000-01-01T00:00:00Z')",
+        )
+        .bind(status)
+        .bind(attempts)
+        .bind(locked_at)
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool
+    }
+
+    async fn outbox_state(pool: &SqlitePool) -> (String, i64, String, String) {
+        sqlx::query_as(
+            "SELECT status,attempts,next_attempt_at,locked_at
+             FROM order_notification_outbox WHERE id=1",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn mock_telegram_retries_429_and_5xx_then_marks_outbox_sent() {
+        let (base, mock) = mock_server(
+            vec![
+                StatusCode::TOO_MANY_REQUESTS,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                StatusCode::OK,
+            ],
+            Duration::ZERO,
+        )
+        .await;
+        let pool = outbox_fixture("pending", 0, "").await;
+        process_outbox_with_endpoint(
+            &pool,
+            "synthetic-test-token",
+            "synthetic-chat-id",
+            &base,
+            Duration::from_millis(300),
+            Duration::ZERO,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(mock.requests.load(Ordering::SeqCst), 3);
+        let (status, attempts, _, locked_at) = outbox_state(&pool).await;
+        assert_eq!(status, "sent");
+        assert_eq!(attempts, 1);
+        assert!(locked_at.is_empty());
+    }
+
+    #[tokio::test]
+    async fn exhausted_5xx_retries_schedule_a_persisted_retry() {
+        let (base, mock) = mock_server(
+            vec![
+                StatusCode::BAD_GATEWAY,
+                StatusCode::SERVICE_UNAVAILABLE,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ],
+            Duration::ZERO,
+        )
+        .await;
+        let pool = outbox_fixture("pending", 0, "").await;
+        process_outbox_with_endpoint(
+            &pool,
+            "synthetic-test-token",
+            "synthetic-chat-id",
+            &base,
+            Duration::from_millis(300),
+            Duration::ZERO,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(mock.requests.load(Ordering::SeqCst), 3);
+        let (status, attempts, next_attempt, locked_at) = outbox_state(&pool).await;
+        assert_eq!(status, "pending");
+        assert_eq!(attempts, 1);
+        assert!(next_attempt > Utc::now().to_rfc3339());
+        assert!(locked_at.is_empty());
+    }
+
+    #[tokio::test]
+    async fn timeouts_are_retried_and_leave_the_outbox_recoverable() {
+        let (base, mock) =
+            mock_server(vec![StatusCode::OK; 3], Duration::from_millis(150)).await;
+        let pool = outbox_fixture("pending", 0, "").await;
+        process_outbox_with_endpoint(
+            &pool,
+            "synthetic-test-token",
+            "synthetic-chat-id",
+            &base,
+            Duration::from_millis(40),
+            Duration::ZERO,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(mock.requests.load(Ordering::SeqCst), 3);
+        let (status, attempts, _, locked_at) = outbox_state(&pool).await;
+        assert_eq!(status, "pending");
+        assert_eq!(attempts, 1);
+        assert!(locked_at.is_empty());
+    }
+
+    #[tokio::test]
+    async fn stale_processing_claim_is_recovered_after_restart() {
+        let (base, mock) = mock_server(vec![StatusCode::OK], Duration::ZERO).await;
+        let pool = outbox_fixture("processing", 3, "2000-01-01T00:00:00Z").await;
+        process_outbox_with_endpoint(
+            &pool,
+            "synthetic-test-token",
+            "synthetic-chat-id",
+            &base,
+            Duration::from_millis(300),
+            Duration::ZERO,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(mock.requests.load(Ordering::SeqCst), 1);
+        let (status, attempts, _, locked_at) = outbox_state(&pool).await;
+        assert_eq!(status, "sent");
+        assert_eq!(attempts, 4);
+        assert!(locked_at.is_empty());
+    }
 }
