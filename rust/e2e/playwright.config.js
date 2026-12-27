@@ -19,10 +19,12 @@ module.exports = defineConfig({
   projects: [
     {
       name: "chromium-desktop",
+      testMatch: /storefront\\.spec\\.js$/,
       use: { ...devices["Desktop Chrome"], browserName: "chromium" }
     },
     {
       name: "chromium-mobile",
+      testMatch: /mobile\\.spec\\.js$/,
       use: { ...devices["iPhone 13"], browserName: "chromium" }
     }
   ],
