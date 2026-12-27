@@ -57,11 +57,12 @@ test("storefront and checkout use the synthetic Rust backend", async ({ page }) 
   expect((await tracked.json()).order.id).toBe(firstBody.orderId);
 });
 
-test("customer and administrator sessions work with synthetic credentials", async ({ page }) => {
+test("customer and administrator sessions work with synthetic credentials", async ({ page }, testInfo) => {
+  const email = `e2e-${Date.now()}-${testInfo.retry}@example.test`;
   const registration = await page.request.post("/api/auth/register", {
     data: {
       name: "عميل اختبار",
-      email: "e2e-customer@example.test",
+      email,
       password: "Synthetic-E2E-Password-2026"
     }
   });
@@ -69,7 +70,7 @@ test("customer and administrator sessions work with synthetic credentials", asyn
 
   const me = await page.request.get("/api/auth/me");
   expect(me.ok()).toBeTruthy();
-  expect((await me.json()).user.email).toBe("e2e-customer@example.test");
+  expect((await me.json()).user.email).toBe(email);
 
   await page.request.post("/api/auth/logout");
   const loggedOut = await page.request.get("/api/auth/me");
