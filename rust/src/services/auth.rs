@@ -125,7 +125,7 @@ pub async fn register(
         Ok(result) => result.last_insert_rowid(),
         Err(error) if is_unique_violation(&error) => {
             tx.rollback().await?;
-            record_auth_event(&state.db, None, "register_failed", &ip, user_agent(&headers)).await?;
+            record_auth_event(&state.db, None, "register_failed", &ip, &user_agent(&headers)).await?;
             return Err(AppError::Conflict(
                 "هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من إنشاء حساب جديد.",
             ));
@@ -153,7 +153,7 @@ pub async fn register(
         Some(user_id),
         "register_success",
         &ip,
-        user_agent(&headers),
+        &user_agent(&headers),
     )
     .await?;
 
@@ -192,7 +192,7 @@ pub async fn login(
     .await?;
 
     let Some(user) = user else {
-        record_auth_event(&state.db, None, "login_failed", &ip, user_agent(&headers)).await?;
+        record_auth_event(&state.db, None, "login_failed", &ip, &user_agent(&headers)).await?;
         return Err(AppError::Unauthorized(
             "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
         ));
@@ -206,7 +206,7 @@ pub async fn login(
             Some(user_id),
             "login_failed",
             &ip,
-            user_agent(&headers),
+            &user_agent(&headers),
         )
         .await?;
         return Err(AppError::Unauthorized(
@@ -238,7 +238,7 @@ pub async fn login(
         Some(customer.id),
         "login_success",
         &ip,
-        user_agent(&headers),
+        &user_agent(&headers),
     )
     .await?;
 
@@ -275,7 +275,7 @@ pub async fn logout(
                 Some(user_id),
                 "logout",
                 &ip,
-                user_agent(&headers),
+                &user_agent(&headers),
             )
             .await?;
         }
@@ -535,7 +535,7 @@ fn new_session_token() -> String {
 
 fn token_hash(token: &str) -> String {
     let digest = Sha256::digest(token.as_bytes());
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex::encode(digest)
 }
 
 fn hash_customer_password(password: &str) -> String {

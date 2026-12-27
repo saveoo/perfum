@@ -19,12 +19,12 @@ A route is not considered migrated merely because the Rust server starts.
 | POST | /api/contact | Implemented |
 | POST | /api/newsletter | Implemented |
 | POST | /api/analytics/event | Pending: privacy-preserving visitor token and retention policy |
-| GET | /api/auth/me | Pending: cookie/session compatibility |
-| POST | /api/auth/register | Pending: password-hash compatibility |
-| POST | /api/auth/login | Pending: rate limiting and session compatibility |
-| POST | /api/auth/logout | Pending |
-| GET | /api/account/orders | Pending: customer-owned orders only |
-| GET | /api/account/security-events | Pending: customer-owned security history |
+| GET | /api/auth/me | Implemented: legacy cookie/session compatibility |
+| POST | /api/auth/register | Implemented: legacy PBKDF2 format and session cookie |
+| POST | /api/auth/login | Implemented: rate limiting and session compatibility |
+| POST | /api/auth/logout | Implemented |
+| GET | /api/account/orders | Implemented: customer-owned orders only |
+| GET | /api/account/security-events | Implemented: customer-owned security history |
 
 ## Admin API
 

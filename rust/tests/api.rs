@@ -218,3 +218,105 @@ async fn contact_and_newsletter_endpoints_store_valid_submissions() {
     assert_eq!(messages, 1);
     assert_eq!(subscribers, 1);
 }
+
+
+#[tokio::test]
+async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL, created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE customer_sessions (
+            token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL, expires_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE auth_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER,
+            event_type TEXT NOT NULL, ip_address TEXT NOT NULL,
+            user_agent TEXT NOT NULL, created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/auth/register")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"name":"عميل تجريبي","email":"customer@example.com","password":"a-long-test-password"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 201);
+    let cookie = response
+        .headers()
+        .get(axum::http::header::SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let json = json_body(response).await;
+    assert_eq!(json["user"]["email"], "customer@example.com");
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/me")
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let json = json_body(response).await;
+    assert_eq!(json["user"]["name"], "عميل تجريبي");
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/auth/logout")
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/auth/me")
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let json = json_body(response).await;
+    assert!(json["user"].is_null());
+}
