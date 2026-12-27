@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
 };
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use sqlx::{QueryBuilder, Row, Sqlite};
 
 use crate::{
@@ -41,7 +41,8 @@ fn bool_value(input: &Value, key: &str) -> Result<bool, AppError> {
 }
 
 fn product_json(row: &sqlx::sqlite::SqliteRow) -> Result<Value, AppError> {
-    let mut product = serde_json::to_value(map_product(row)?)?;
+    let mut product = serde_json::to_value(map_product(row)?)
+        .map_err(|_| AppError::BadRequest("تعذّر تجهيز بيانات العطر."))?;
     product["archived"] = Value::Bool(row.try_get::<i64,_>("archived").unwrap_or(0) != 0);
     Ok(product)
 }
