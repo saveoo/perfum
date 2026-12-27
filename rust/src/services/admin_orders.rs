@@ -106,7 +106,10 @@ fn filters(filters: &OrderFilters) -> Result<(String, Vec<String>), AppError> {
         clauses.push("created_at < ?".to_owned());
         params.push(end);
     }
-    if let (Some(from), Some(to)) = (filters.from.as_deref(), filters.to.as_deref()) {
+    if let (Some(from), Some(to)) = (
+        filters.from.as_deref().filter(|value| !value.is_empty()),
+        filters.to.as_deref().filter(|value| !value.is_empty()),
+    ) {
         let first = NaiveDate::parse_from_str(from, "%Y-%m-%d")
             .map_err(|_| AppError::BadRequest("صيغة التاريخ غير صحيحة."))?;
         let last = NaiveDate::parse_from_str(to, "%Y-%m-%d")
@@ -415,4 +418,41 @@ pub async fn export(
         HeaderValue::from_static("attachment; filename=\"saja-orders.csv\""),
     );
     Ok(response)
+}
+
+
+#[cfg(test)]
+mod filter_tests {
+    use super::{OrderFilters, filters};
+
+    #[test]
+    fn empty_date_query_parameters_are_treated_as_unset() {
+        let query = OrderFilters {
+            q: None,
+            status: Some("all".to_owned()),
+            from: Some(String::new()),
+            to: Some(String::new()),
+            page: Some(1),
+            limit: Some(25),
+        };
+        let (where_sql, params) = filters(&query).unwrap();
+        assert!(where_sql.is_empty());
+        assert!(params.is_empty());
+    }
+
+    #[test]
+    fn valid_date_range_is_accepted() {
+        let query = OrderFilters {
+            q: None,
+            status: None,
+            from: Some("2026-12-01".to_owned()),
+            to: Some("2026-12-02".to_owned()),
+            page: None,
+            limit: None,
+        };
+        let (where_sql, params) = filters(&query).unwrap();
+        assert!(where_sql.contains("created_at >= ?"));
+        assert!(where_sql.contains("created_at < ?"));
+        assert_eq!(params.len(), 2);
+    }
 }
