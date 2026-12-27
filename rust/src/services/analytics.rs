@@ -287,7 +287,7 @@ pub async fn run_maintenance(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error>
 
 #[cfg(test)]
 mod maintenance_tests {
-    use super::cleanup;
+    use super::{cleanup, run_maintenance};
     use chrono::{Duration, Utc};
     use sqlx::sqlite::SqlitePoolOptions;
 
@@ -301,6 +301,9 @@ mod maintenance_tests {
             "CREATE TABLE analytics_meta(id INTEGER PRIMARY KEY,start_date TEXT NOT NULL,last_cleanup_date TEXT)",
             "CREATE TABLE analytics_events(id INTEGER PRIMARY KEY,visitor_hash TEXT NOT NULL,path TEXT NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL)",
             "CREATE TABLE analytics_daily(cairo_date TEXT PRIMARY KEY,page_views INTEGER NOT NULL,browsers INTEGER NOT NULL)",
+            "CREATE TABLE customer_sessions(token_hash TEXT PRIMARY KEY,expires_at TEXT NOT NULL)",
+            "CREATE TABLE admin_sessions(token TEXT PRIMARY KEY,expires_at TEXT NOT NULL)",
+            "CREATE TABLE auth_events(id INTEGER PRIMARY KEY,created_at TEXT NOT NULL)",
         ] {
             sqlx::query(sql).execute(&pool).await.unwrap();
         }
@@ -343,5 +346,52 @@ mod maintenance_tests {
             .await
             .unwrap();
         assert_eq!(views, 2);
+    }
+}
+
+
+#[cfg(test)]
+mod session_retention_tests {
+    use super::run_maintenance;
+    use chrono::{Duration, Utc};
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    #[tokio::test]
+    async fn maintenance_removes_expired_sessions_and_old_auth_events_only() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for sql in [
+            "CREATE TABLE analytics_meta(id INTEGER PRIMARY KEY,start_date TEXT NOT NULL,last_cleanup_date TEXT)",
+            "CREATE TABLE analytics_events(id INTEGER PRIMARY KEY,visitor_hash TEXT NOT NULL,path TEXT NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL)",
+            "CREATE TABLE analytics_daily(cairo_date TEXT PRIMARY KEY,page_views INTEGER NOT NULL,browsers INTEGER NOT NULL)",
+            "CREATE TABLE customer_sessions(token_hash TEXT PRIMARY KEY,expires_at TEXT NOT NULL)",
+            "CREATE TABLE admin_sessions(token TEXT PRIMARY KEY,expires_at TEXT NOT NULL)",
+            "CREATE TABLE auth_events(id INTEGER PRIMARY KEY,created_at TEXT NOT NULL)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let now = Utc::now().to_rfc3339();
+        let old = (Utc::now() - Duration::days(200)).to_rfc3339();
+        sqlx::query("INSERT INTO customer_sessions VALUES('expired','2000-01-01'),('active','2099-01-01')")
+            .execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO admin_sessions VALUES('expired',''),('active','2099-01-01')")
+            .execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO auth_events VALUES(1,?),(2,?)")
+            .bind(&old).bind(&now).execute(&pool).await.unwrap();
+
+        run_maintenance(&pool).await.unwrap();
+
+        let customer_sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM customer_sessions")
+            .fetch_one(&pool).await.unwrap();
+        let admin_sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_sessions")
+            .fetch_one(&pool).await.unwrap();
+        let auth_events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auth_events")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(customer_sessions, 1);
+        assert_eq!(admin_sessions, 1);
+        assert_eq!(auth_events, 1);
     }
 }
