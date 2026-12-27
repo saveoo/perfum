@@ -1080,3 +1080,132 @@ async fn order_idempotency_table_rejects_duplicate_keys_and_preserves_response()
     .await;
     assert!(duplicate.is_err());
 }
+
+
+#[tokio::test]
+async fn checkout_replay_does_not_create_a_second_order_or_decrement_stock_twice() {
+    let pool = test_pool().await;
+    sqlx::raw_sql(include_str!("../migrations/0001_order_idempotency.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TABLE products (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, price_50 INTEGER NOT NULL,
+            price_100 INTEGER NOT NULL, stock INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO products(id,name,price_50,price_100,stock) VALUES('synthetic-oud','عود اختباري',100,180,5)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, phone TEXT NOT NULL,
+            governorate TEXT NOT NULL, address TEXT NOT NULL, notes TEXT NOT NULL,
+            gift_message TEXT NOT NULL, is_gift INTEGER NOT NULL, items_json TEXT NOT NULL,
+            subtotal INTEGER NOT NULL, discount_code TEXT NOT NULL, discount_amount INTEGER NOT NULL,
+            shipping_fee INTEGER NOT NULL, total INTEGER NOT NULL, status TEXT NOT NULL,
+            created_at TEXT NOT NULL, user_id INTEGER
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE order_status_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
+            old_status TEXT NOT NULL, new_status TEXT NOT NULL, note TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let request_body = serde_json::json!({
+        "idempotencyKey": "checkout-retry-key-00001",
+        "name": "عميل اختباري",
+        "phone": "01012345678",
+        "governorate": "القاهرة",
+        "address": "عنوان اختباري شارع الاختبار رقم ١",
+        "notes": "",
+        "isGift": false,
+        "giftMessage": "",
+        "couponCode": "",
+        "items": [{"id":"synthetic-oud","size":"50","qty":2}]
+    });
+    let first = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/orders")
+                .header("content-type", "application/json")
+                .body(Body::from(request_body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.status(), 201);
+    let first_body = json_body(first).await;
+
+    let replay = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/orders")
+                .header("content-type", "application/json")
+                .body(Body::from(request_body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(replay.status(), 200);
+    let replay_body = json_body(replay).await;
+    assert_eq!(replay_body, first_body);
+
+    let changed_request = serde_json::json!({
+        "idempotencyKey": "checkout-retry-key-00001",
+        "name": "عميل اختباري",
+        "phone": "01012345678",
+        "governorate": "القاهرة",
+        "address": "عنوان اختباري شارع الاختبار رقم ١",
+        "notes": "",
+        "isGift": false,
+        "giftMessage": "",
+        "couponCode": "",
+        "items": [{"id":"synthetic-oud","size":"50","qty":1}]
+    });
+    let conflict = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/orders")
+                .header("content-type", "application/json")
+                .body(Body::from(changed_request.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(conflict.status(), 409);
+
+    let stock: i64 = sqlx::query_scalar("SELECT stock FROM products WHERE id='synthetic-oud'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let orders: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 3);
+    assert_eq!(orders, 1);
+}
