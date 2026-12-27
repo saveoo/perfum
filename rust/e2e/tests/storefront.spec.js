@@ -98,6 +98,19 @@ test("customer and administrator sessions work with synthetic credentials", asyn
   expect((await (await page.request.get("/api/auth/me")).json()).user.email).toBe(email);
   await page.request.post("/api/auth/logout");
 
+  const secondRegistration = await page.request.post("/api/auth/register", {
+    data: {
+      name: "عميل آخر للاختبار",
+      email: `e2e-other-${Date.now()}-${testInfo.retry}@example.test`,
+      password: "Synthetic-E2E-Password-2026"
+    }
+  });
+  expect(secondRegistration.status()).toBe(201);
+  const otherCustomerOrders = await page.request.get("/api/account/orders");
+  expect(otherCustomerOrders.ok()).toBeTruthy();
+  expect((await otherCustomerOrders.json()).orders).toHaveLength(0);
+  await page.request.post("/api/auth/logout");
+
   await page.goto("/admin.html");
   await expect(page.locator("#login-view")).toBeVisible();
   await page.locator("#admin-password").fill("synthetic-admin-password");
