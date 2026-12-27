@@ -1081,7 +1081,6 @@ async fn order_idempotency_table_rejects_duplicate_keys_and_preserves_response()
     assert!(duplicate.is_err());
 }
 
-
 #[tokio::test]
 async fn checkout_replay_does_not_create_a_second_order_or_decrement_stock_twice() {
     let pool = test_pool().await;
