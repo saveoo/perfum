@@ -1,241 +1,54 @@
-use crate::{error::AppError, routes::AppState};
-use axum::{Json, extract::State, http::HeaderMap};
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use axum::{Json,extract::State,http::HeaderMap};
+use chrono::{DateTime,Duration,SecondsFormat,Utc};
 use chrono_tz::Africa::Cairo;
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use serde::{Deserialize,Serialize};
+use sha2::{Digest,Sha256};
 use sqlx::Row;
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EventInput {
-    visitor_id: String,
-    path: String,
-    #[serde(rename = "type", default = "default_event")]
-    event_type: String,
+use crate::{error::AppError,routes::AppState};
+#[derive(Deserialize)]#[serde(rename_all="camelCase")]pub struct EventInput{visitor_id:String,path:String,#[serde(rename="type",default="default_event")]event_type:String}
+fn default_event()->String{"pageview".to_owned()}
+pub async fn event(State(state):State<AppState>,headers:HeaderMap,Json(input):Json<EventInput>)->Result<(axum::http::StatusCode,Json<serde_json::Value>),AppError>{
+ if !analytics_enabled(){return Err(AppError::NotFound("القياس غير مفعّل."));}
+ if headers.contains_key("authorization"){return Ok((axum::http::StatusCode::OK,Json(serde_json::json!({"ok":true}))));}
+ let agent=headers.get("user-agent").and_then(|v|v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+ if ["bot","crawler","spider","slurp","headless","preview"].iter().any(|m|agent.contains(m)){return Ok((axum::http::StatusCode::OK,Json(serde_json::json!({"ok":true}))));}
+ if !valid_uuid(&input.visitor_id){return Err(AppError::BadRequest("معرّف المتصفح غير صالح."));}
+ if !input.path.starts_with('/')||input.path.contains('?')||input.path.contains('#')||input.path.len()>200||input.path.starts_with("/api/")||input.path.starts_with("/admin")||input.path.starts_with("/."){return Ok((axum::http::StatusCode::NO_CONTENT,Json(serde_json::json!({"ok":true}))));}
+ if input.event_type!="pageview"&&input.event_type!="heartbeat"{return Err(AppError::BadRequest("نوع الحدث غير صالح."));}
+ let hash=hex::encode(Sha256::digest(input.visitor_id.as_bytes()));let now=Utc::now().to_rfc3339_opts(SecondsFormat::Secs,false);
+ sqlx::query("INSERT OR IGNORE INTO analytics_meta(id,start_date) VALUES(1,?)").bind(Utc::now().with_timezone(&Cairo).date_naive().to_string()).execute(&state.db).await?;
+ sqlx::query("INSERT INTO analytics_events(visitor_hash,path,event_type,created_at) VALUES(?,?,?,?)").bind(hash).bind(input.path).bind(input.event_type).bind(now).execute(&state.db).await?;
+ cleanup(&state.db).await?;
+ Ok((axum::http::StatusCode::ACCEPTED,Json(serde_json::json!({"ok":true}))))
 }
-fn default_event() -> String {
-    "pageview".to_owned()
+#[derive(Serialize)]#[serde(rename_all="camelCase")]struct Day{date:String,views:i64,browsers:i64}
+#[derive(Serialize)]#[serde(rename_all="camelCase")]pub struct Analytics{enabled:bool,start_date:Option<String>,online_browsers:i64,daily:Vec<Day>}
+pub async fn admin_summary(State(state):State<AppState>)->Result<Json<Analytics>,AppError>{
+ if !analytics_enabled(){return Ok(Json(Analytics{enabled:false,start_date:None,online_browsers:0,daily:vec![]}));}
+ cleanup(&state.db).await?;
+ let start:Option<String>=sqlx::query_scalar("SELECT start_date FROM analytics_meta WHERE id=1").fetch_optional(&state.db).await?;
+ let online_cutoff=(Utc::now()-Duration::seconds(90)).to_rfc3339_opts(SecondsFormat::Secs,false);
+ let online:i64=sqlx::query_scalar("SELECT COUNT(DISTINCT visitor_hash) FROM analytics_events WHERE event_type='heartbeat' AND created_at>=?").bind(online_cutoff).fetch_one(&state.db).await?;
+ let from=(Utc::now().with_timezone(&Cairo).date_naive()-Duration::days(29)).to_string();
+ let stored=sqlx::query("SELECT cairo_date,page_views,browsers FROM analytics_daily WHERE cairo_date>=?").bind(&from).fetch_all(&state.db).await?;
+ let mut days=std::collections::BTreeMap::<String,Day>::new();
+ for r in stored{let d:String=r.try_get("cairo_date")?;days.insert(d.clone(),Day{date:d,views:r.try_get("page_views")?,browsers:r.try_get("browsers")?});}
+ let cutoff=DateTime::parse_from_rfc3339(&format!("{from}T00:00:00+03:00")).unwrap_or_else(|_|Utc::now().into()).with_timezone(&Utc).to_rfc3339();
+ let recent=sqlx::query("SELECT visitor_hash,event_type,created_at FROM analytics_events WHERE created_at>=?").bind(cutoff).fetch_all(&state.db).await?;
+ let mut visitors=std::collections::BTreeMap::<String,std::collections::HashSet<String>>::new();
+ for r in recent{let kind:String=r.try_get("event_type")?;if kind!="pageview"{continue;}let stamp:String=r.try_get("created_at")?;let day=DateTime::parse_from_rfc3339(&stamp).map(|d|d.with_timezone(&Cairo).date_naive().to_string()).unwrap_or_default();let hash:String=r.try_get("visitor_hash")?;let e=days.entry(day.clone()).or_insert(Day{date:day.clone(),views:0,browsers:0});e.views+=1;visitors.entry(day).or_default().insert(hash);}
+ for (day,set) in visitors{if let Some(row)=days.get_mut(&day){row.browsers+=set.len() as i64;}}
+ Ok(Json(Analytics{enabled:true,start_date:start,online_browsers:online,daily:days.into_values().collect()}))
 }
-pub async fn event(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(input): Json<EventInput>,
-) -> Result<(axum::http::StatusCode, Json<serde_json::Value>), AppError> {
-    if !analytics_enabled() {
-        return Err(AppError::NotFound("القياس غير مفعّل."));
-    }
-    if headers.contains_key("authorization") {
-        return Ok((
-            axum::http::StatusCode::OK,
-            Json(serde_json::json!({"ok":true})),
-        ));
-    }
-    let agent = headers
-        .get("user-agent")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if ["bot", "crawler", "spider", "slurp", "headless", "preview"]
-        .iter()
-        .any(|m| agent.contains(m))
-    {
-        return Ok((
-            axum::http::StatusCode::OK,
-            Json(serde_json::json!({"ok":true})),
-        ));
-    }
-    if !valid_uuid(&input.visitor_id) {
-        return Err(AppError::BadRequest("معرّف المتصفح غير صالح."));
-    }
-    if !input.path.starts_with('/')
-        || input.path.contains('?')
-        || input.path.contains('#')
-        || input.path.len() > 200
-        || input.path.starts_with("/api/")
-        || input.path.starts_with("/admin")
-        || input.path.starts_with("/.")
-    {
-        return Ok((
-            axum::http::StatusCode::NO_CONTENT,
-            Json(serde_json::json!({"ok":true})),
-        ));
-    }
-    if input.event_type != "pageview" && input.event_type != "heartbeat" {
-        return Err(AppError::BadRequest("نوع الحدث غير صالح."));
-    }
-    let hash = hex::encode(Sha256::digest(input.visitor_id.as_bytes()));
-    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
-    sqlx::query("INSERT OR IGNORE INTO analytics_meta(id,start_date) VALUES(1,?)")
-        .bind(Utc::now().with_timezone(&Cairo).date_naive().to_string())
-        .execute(&state.db)
-        .await?;
-    sqlx::query(
-        "INSERT INTO analytics_events(visitor_hash,path,event_type,created_at) VALUES(?,?,?,?)",
-    )
-    .bind(hash)
-    .bind(input.path)
-    .bind(input.event_type)
-    .bind(now)
-    .execute(&state.db)
-    .await?;
-    cleanup(&state.db).await?;
-    Ok((
-        axum::http::StatusCode::ACCEPTED,
-        Json(serde_json::json!({"ok":true})),
-    ))
+async fn cleanup(pool:&sqlx::SqlitePool)->Result<(),sqlx::Error>{
+ let today=Utc::now().with_timezone(&Cairo).date_naive();let cutoff_day=today-Duration::days(90);
+ let cutoff=DateTime::parse_from_rfc3339(&format!("{}T00:00:00+03:00",cutoff_day)).unwrap_or_else(|_|Utc::now().into()).with_timezone(&Utc).to_rfc3339();
+ let rows=sqlx::query("SELECT visitor_hash,event_type,created_at FROM analytics_events WHERE created_at<?").bind(&cutoff).fetch_all(pool).await?;
+ if rows.is_empty(){return Ok(());}
+ let mut buckets=std::collections::BTreeMap::<String,(i64,std::collections::HashSet<String>)>::new();
+ for r in rows{let kind:String=r.try_get("event_type")?;let stamp:String=r.try_get("created_at")?;let hash:String=r.try_get("visitor_hash")?;let day=DateTime::parse_from_rfc3339(&stamp).map(|d|d.with_timezone(&Cairo).date_naive().to_string()).unwrap_or_default();let b=buckets.entry(day).or_default();if kind=="pageview"{b.0+=1;b.1.insert(hash);}}
+ let mut tx=pool.begin().await?;for(day,(views,visitors))in buckets{sqlx::query("INSERT INTO analytics_daily(cairo_date,page_views,browsers) VALUES(?,?,?) ON CONFLICT(cairo_date) DO UPDATE SET page_views=page_views+excluded.page_views,browsers=browsers+excluded.browsers").bind(day).bind(views).bind(visitors.len() as i64).execute(&mut *tx).await?;}
+ sqlx::query("DELETE FROM analytics_events WHERE created_at<?").bind(cutoff).execute(&mut *tx).await?;tx.commit().await?;Ok(())
 }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Day {
-    date: String,
-    views: i64,
-    browsers: i64,
-}
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Analytics {
-    enabled: bool,
-    start_date: Option<String>,
-    online_browsers: i64,
-    daily: Vec<Day>,
-}
-pub async fn admin_summary(State(state): State<AppState>) -> Result<Json<Analytics>, AppError> {
-    if !analytics_enabled() {
-        return Ok(Json(Analytics {
-            enabled: false,
-            start_date: None,
-            online_browsers: 0,
-            daily: vec![],
-        }));
-    }
-    cleanup(&state.db).await?;
-    let start: Option<String> =
-        sqlx::query_scalar("SELECT start_date FROM analytics_meta WHERE id=1")
-            .fetch_optional(&state.db)
-            .await?;
-    let online_cutoff =
-        (Utc::now() - Duration::seconds(90)).to_rfc3339_opts(SecondsFormat::Secs, false);
-    let online:i64=sqlx::query_scalar("SELECT COUNT(DISTINCT visitor_hash) FROM analytics_events WHERE event_type='heartbeat' AND created_at>=?").bind(online_cutoff).fetch_one(&state.db).await?;
-    let from = (Utc::now().with_timezone(&Cairo).date_naive() - Duration::days(29)).to_string();
-    let stored = sqlx::query(
-        "SELECT cairo_date,page_views,browsers FROM analytics_daily WHERE cairo_date>=?",
-    )
-    .bind(&from)
-    .fetch_all(&state.db)
-    .await?;
-    let mut days = std::collections::BTreeMap::<String, Day>::new();
-    for r in stored {
-        let d: String = r.try_get("cairo_date")?;
-        days.insert(
-            d.clone(),
-            Day {
-                date: d,
-                views: r.try_get("page_views")?,
-                browsers: r.try_get("browsers")?,
-            },
-        );
-    }
-    let cutoff = DateTime::parse_from_rfc3339(&format!("{from}T00:00:00+03:00"))
-        .unwrap_or_else(|_| Utc::now().into())
-        .with_timezone(&Utc)
-        .to_rfc3339();
-    let recent = sqlx::query(
-        "SELECT visitor_hash,event_type,created_at FROM analytics_events WHERE created_at>=?",
-    )
-    .bind(cutoff)
-    .fetch_all(&state.db)
-    .await?;
-    let mut visitors =
-        std::collections::BTreeMap::<String, std::collections::HashSet<String>>::new();
-    for r in recent {
-        let kind: String = r.try_get("event_type")?;
-        if kind != "pageview" {
-            continue;
-        }
-        let stamp: String = r.try_get("created_at")?;
-        let day = DateTime::parse_from_rfc3339(&stamp)
-            .map(|d| d.with_timezone(&Cairo).date_naive().to_string())
-            .unwrap_or_default();
-        let hash: String = r.try_get("visitor_hash")?;
-        let e = days.entry(day.clone()).or_insert(Day {
-            date: day.clone(),
-            views: 0,
-            browsers: 0,
-        });
-        e.views += 1;
-        visitors.entry(day).or_default().insert(hash);
-    }
-    for (day, set) in visitors {
-        if let Some(row) = days.get_mut(&day) {
-            row.browsers += set.len() as i64;
-        }
-    }
-    Ok(Json(Analytics {
-        enabled: true,
-        start_date: start,
-        online_browsers: online,
-        daily: days.into_values().collect(),
-    }))
-}
-async fn cleanup(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
-    let today = Utc::now().with_timezone(&Cairo).date_naive();
-    let cutoff_day = today - Duration::days(90);
-    let cutoff = DateTime::parse_from_rfc3339(&format!("{}T00:00:00+03:00", cutoff_day))
-        .unwrap_or_else(|_| Utc::now().into())
-        .with_timezone(&Utc)
-        .to_rfc3339();
-    let rows = sqlx::query(
-        "SELECT visitor_hash,event_type,created_at FROM analytics_events WHERE created_at<?",
-    )
-    .bind(&cutoff)
-    .fetch_all(pool)
-    .await?;
-    if rows.is_empty() {
-        return Ok(());
-    }
-    let mut buckets =
-        std::collections::BTreeMap::<String, (i64, std::collections::HashSet<String>)>::new();
-    for r in rows {
-        let kind: String = r.try_get("event_type")?;
-        let stamp: String = r.try_get("created_at")?;
-        let hash: String = r.try_get("visitor_hash")?;
-        let day = DateTime::parse_from_rfc3339(&stamp)
-            .map(|d| d.with_timezone(&Cairo).date_naive().to_string())
-            .unwrap_or_default();
-        let b = buckets.entry(day).or_default();
-        if kind == "pageview" {
-            b.0 += 1;
-            b.1.insert(hash);
-        }
-    }
-    let mut tx = pool.begin().await?;
-    for (day, (views, visitors)) in buckets {
-        sqlx::query("INSERT INTO analytics_daily(cairo_date,page_views,browsers) VALUES(?,?,?) ON CONFLICT(cairo_date) DO UPDATE SET page_views=page_views+excluded.page_views,browsers=browsers+excluded.browsers").bind(day).bind(views).bind(visitors.len() as i64).execute(&mut *tx).await?;
-    }
-    sqlx::query("DELETE FROM analytics_events WHERE created_at<?")
-        .bind(cutoff)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await?;
-    Ok(())
-}
-fn analytics_enabled() -> bool {
-    std::env::var("SAJA_ANALYTICS_ENABLED")
-        .map(|v| {
-            !matches!(
-                v.trim().to_ascii_lowercase().as_str(),
-                "0" | "false" | "no" | "off"
-            )
-        })
-        .unwrap_or(true)
-}
-fn valid_uuid(v: &str) -> bool {
-    v.len() == 36
-        && v.bytes().enumerate().all(|(i, b)| {
-            if [8, 13, 18, 23].contains(&i) {
-                b == b'-'
-            } else {
-                b.is_ascii_hexdigit()
-            }
-        })
-}
+fn analytics_enabled()->bool{std::env::var("SAJA_ANALYTICS_ENABLED").map(|v|!matches!(v.trim().to_ascii_lowercase().as_str(),"0"|"false"|"no"|"off")).unwrap_or(true)}
+fn valid_uuid(v:&str)->bool{v.len()==36&&v.bytes().enumerate().all(|(i,b)|if [8,13,18,23].contains(&i){b==b'-'}else{b.is_ascii_hexdigit()})}
