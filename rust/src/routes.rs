@@ -118,6 +118,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/admin/login", post(admin::login))
+        .route("/product.html", get(products::seo_product_page))
         .route("/api/products", get(products::list_public))
         .route("/api/settings", get(settings::get_public))
         .route("/api/orders/track", get(orders::track))
