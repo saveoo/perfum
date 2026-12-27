@@ -132,3 +132,11 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | Customer password recovery | No legacy reset endpoint or mail-delivery flow exists in `server.py` or `account.html`. | Not implemented. Requires a verified email provider/configuration, token-expiry and abuse controls, and a separately approved authentication-flow change. Existing login/password hashes remain untouched. |
 | Customer profile editing | No legacy profile-update endpoint or UI exists. | Not implemented; new product functionality rather than a compatibility migration. |
 | Saved customer addresses | No legacy address-book table or API exists. | Not implemented; requires a new customer-owned schema/API/UI and ownership tests. |
+
+
+## Latest additions — synthetic compatibility and frontend static checks
+
+- Added Rust integration tests that construct an isolated legacy-shaped SQLite database in memory, apply the real Rust startup migrations, and verify preservation of existing product stock, coupons, order status, and order records.
+- The compatibility test checks loss-preserving extraction of the legacy gift message and ensures a second migration pass does not duplicate order history.
+- Added Node.js syntax validation for the existing storefront JavaScript assets and inline JavaScript embedded in HTML pages to the Rust CI workflow. This checks that the static frontend remains parseable while served by Axum; it is not a browser E2E test.
+- CI run for the new synthetic migration tests: formatting, Clippy, and the test suite have passed; release/container steps are still running at the time of this update.
