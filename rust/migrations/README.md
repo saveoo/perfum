@@ -12,3 +12,15 @@ Before adding migrations:
 4. Back up the live database outside Git before any production migration.
 5. Never run destructive migrations or a data copy against production without an explicit,
    separately confirmed operation.
+
+
+## Order idempotency (0001)
+
+Apply `0001_order_idempotency.sql` to the existing SQLite database before deploying a Rust
+binary that requires idempotency keys. This migration is additive: it creates a separate
+idempotency ledger and does not alter or delete legacy customer, product, or order records.
+
+Run against a verified backup first, inspect the resulting schema, and rehearse rollback by
+restoring the pre-migration backup. Do not deploy the new checkout handler until this migration
+has been applied successfully. The ledger must be retained while any order retry key may be
+replayed; do not truncate it as routine cleanup.
