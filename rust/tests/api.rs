@@ -48,7 +48,11 @@ async fn health_endpoint_is_available() {
         .expect("request ID response header");
     assert_eq!(request_id.len(), 32);
     assert_ne!(request_id, "spoofed-client-id");
-    assert!(request_id.chars().all(|character| character.is_ascii_hexdigit()));
+    assert!(
+        request_id
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+    );
     let json = json_body(response).await;
     assert_eq!(json["status"], "ok");
 }
