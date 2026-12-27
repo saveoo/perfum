@@ -204,7 +204,7 @@ fn render_product_seo(
 /// stale hand-maintained product list in the static XML file.
 pub async fn sitemap(
     State(state): State<AppState>,
-) -> Result<([(axum::http::header::HeaderName, &'static str); 1], String), AppError> {
+) -> Result<axum::response::Response, AppError> {
     let rows = sqlx::query("SELECT * FROM products ORDER BY id ASC")
         .fetch_all(&state.db)
         .await?;
@@ -239,7 +239,10 @@ pub async fn sitemap(
         ));
     }
     xml.push_str("</urlset>");
-    Ok(([(axum::http::header::CONTENT_TYPE, "application/xml; charset=utf-8")], xml))
+    axum::response::Response::builder()
+        .header(axum::http::header::CONTENT_TYPE, "application/xml; charset=utf-8")
+        .body(axum::body::Body::from(xml))
+        .map_err(|_| AppError::Internal("تعذّر إنشاء خريطة الموقع."))
 }
 
 pub async fn list_public(
