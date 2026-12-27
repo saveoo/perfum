@@ -78,7 +78,7 @@ This is CI verification only. It does not prove the Altare account's actual envi
 
 ## Latest container verification — 2026-12-28
 
-The Rust production image and synthetic-volume runtime smoke test passed in [CI run 52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152). The smoke test verified readiness, static storefront pages, product API, synthetic order creation, synthetic admin login and dashboard summary, container restart, and stock persistence on the mounted volume.
+The Rust production image and synthetic-volume runtime smoke test passed in [CI run 52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152) and were reverified in [CI run 52186912582](https://github.com/saveoo/perfum/actions/runs/52186912582). The smoke test verified readiness, static storefront pages, product API, synthetic order creation, synthetic admin login and dashboard summary, container restart, and stock persistence on the mounted volume.
 
 The image inspection verified that the runtime image contains no Python executable, legacy `server.py`, or bundled SQLite database. Docker defaults are `HOST=0.0.0.0`, `PORT=8000`, `SAJA_STATIC_DIR=/app/saja-perfumes`, and `SAJA_DB_PATH=/data/saja.db`. Mount a persistent volume at `/data`. Supply `ADMIN_PASSWORD` (or the supported legacy `SAJA_ADMIN_PASS`) and optional `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` via the platform secret manager, never in the image or repository.
 

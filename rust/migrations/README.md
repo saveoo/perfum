@@ -44,4 +44,4 @@ The backup test creates a disposable SQLite database in WAL mode, creates a cons
 
 Telegram outbox tests use an in-process mock HTTP endpoint and cover HTTP 429, HTTP 5xx, timeouts, persisted retry scheduling and recovery of a stale `processing` claim after restart. Synthetic order/outbox records are isolated in an in-memory SQLite database.
 
-A new HTTP-level role-boundary test was added after that successful run and passed the Rust test stage in run 52186912582; the full workflow was still running when this note was written. These tests do not establish compatibility with every historical production schema. That requires a protected staging copy, explicit authorization and rollback rehearsal. Never use a live database for migration tests.
+A new HTTP-level role-boundary test was added after that successful run and the full workflow, including Docker verification, subsequently passed in run 52186912582. These tests do not establish compatibility with every historical production schema. That requires a protected staging copy, explicit authorization and rollback rehearsal. Never use a live database for migration tests.

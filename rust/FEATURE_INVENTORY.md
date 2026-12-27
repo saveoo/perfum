@@ -131,7 +131,7 @@ The successful CI run 52066861046 verifies formatting, Clippy, the complete Rust
 This section supersedes older verification summaries above. Branch head when recorded: `389d32a50aacc1b025ea11a9093312a5d783e102`.
 
 - Last fully successful end-to-end CI: [run 52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152).
-- A subsequent run, [52186912582](https://github.com/saveoo/perfum/actions/runs/52186912582), has passed rustfmt, Clippy, Rust tests (including the new HTTP-level role-boundary test), release build, SQLite backup/restore tests, JavaScript checks and all six Playwright journeys; the Docker stages are still in progress at the time of this note.
+- A subsequent run, [52186912582](https://github.com/saveoo/perfum/actions/runs/52186912582), completed successfully, including rustfmt, Clippy, Rust tests (including the HTTP-level role-boundary test), release build, SQLite backup/restore, six Playwright journeys, Docker build, Python/database image exclusion and synthetic-volume container restart/persistence.
 - Playwright report: [saja-playwright-e2e artifact](https://github.com/saveoo/perfum/actions/runs/52186370152/artifacts/18006587081).
 - The successful 521863 run also built the production image, verified the runtime image excludes Python and embedded database files, and passed the synthetic-volume container smoke test including restart persistence.
 - **Staging verified:** No. No Altare service, live traffic, production database, real Telegram token or production backup was accessed.
@@ -151,3 +151,19 @@ This section supersedes older verification summaries above. Branch head when rec
 - **Blocked:** safe evidence/access is unavailable.
 
 The Rust production image is Python-free, but the old Python server, Dockerfile and Render deployment configuration remain in the repository as rollback assets. The live deployment configuration has not been switched.
+
+
+### Python dependency audit
+
+| File / location | Classification | Current treatment |
+|---|---|---|
+| `saja-perfumes/server.py` | Legacy operational runtime | Retained for rollback; not included in the Rust runtime image |
+| `saja-perfumes/Dockerfile` | Legacy deployment image | Python image retained; not used by the Rust Docker build |
+| `saja-perfumes/render.yaml` | Legacy deployment configuration | Still starts `python server.py`; deliberately not switched |
+| `saja-perfumes/requirements.txt` | Legacy dependency manifest | Standard-library-only Python; no external packages |
+| `saja-perfumes/backup.py` | Legacy operations utility | Retained; Rust backup script is separate |
+| `saja-perfumes/tests/*.py` | Development regression tests | Not part of Rust runtime |
+| `.github/workflows/python-tests.yml` | Legacy CI tooling | Runs Python tests on `main` and `feat/pro-admin-dashboard`; not the Rust migration workflow |
+| `rust/src/**/*.rs` | Rust application source | Scanned 25 files; no Python subprocess/runtime invocation found |
+
+The Rust Docker image check separately proves the runtime image has no `python3`, legacy `server.py` or bundled `saja.db`. Python remains in the repository only for the legacy service, its tests, backup utility and rollback/deployment path.

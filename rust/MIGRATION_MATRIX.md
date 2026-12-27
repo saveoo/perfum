@@ -186,7 +186,23 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 
 - Fully successful run: [52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152).
 - Playwright: six tests passed on Chromium desktop/mobile. [Report artifact](https://github.com/saveoo/perfum/actions/runs/52186370152/artifacts/18006587081).
-- HTTP role-boundary coverage was added in run 52186912582; its Rust tests passed, with final workflow verification still in progress at the time of this note.
+- HTTP role-boundary coverage was added in run 52186912582; the full workflow, including Docker verification, completed successfully.
 - SQLite backup/restore/retention and Docker synthetic-volume restart/persistence checks passed in run 52186370152.
 
 This is not a complete equivalence certification. Export and several mutation routes remain implemented but not tested; employee writes are blocked pending approval; Altare staging, protected production-like migration, real Telegram delivery and rollback rehearsal remain unverified.
+
+
+### Python dependency audit
+
+| File / location | Classification | Current treatment |
+|---|---|---|
+| `saja-perfumes/server.py` | Legacy operational runtime | Retained for rollback; not included in the Rust runtime image |
+| `saja-perfumes/Dockerfile` | Legacy deployment image | Python image retained; not used by the Rust Docker build |
+| `saja-perfumes/render.yaml` | Legacy deployment configuration | Still starts `python server.py`; deliberately not switched |
+| `saja-perfumes/requirements.txt` | Legacy dependency manifest | Standard-library-only Python; no external packages |
+| `saja-perfumes/backup.py` | Legacy operations utility | Retained; Rust backup script is separate |
+| `saja-perfumes/tests/*.py` | Development regression tests | Not part of Rust runtime |
+| `.github/workflows/python-tests.yml` | Legacy CI tooling | Runs Python tests on `main` and `feat/pro-admin-dashboard`; not the Rust migration workflow |
+| `rust/src/**/*.rs` | Rust application source | Scanned 25 files; no Python subprocess/runtime invocation found |
+
+The Rust Docker image check separately proves the runtime image has no `python3`, legacy `server.py` or bundled `saja.db`. Python remains in the repository only for the legacy service, its tests, backup utility and rollback/deployment path.
