@@ -10,5 +10,6 @@ pub mod communication;
 pub mod coupons;
 pub mod orders;
 pub mod products;
+pub mod reports;
 pub mod reviews;
 pub mod settings;
