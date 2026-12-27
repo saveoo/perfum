@@ -12,9 +12,9 @@ use tower_http::{services::ServeDir, trace::TraceLayer};
 use crate::{
     error::AppError,
     services::{
-        admin, admin_communication, admin_coupons, admin_customers, admin_legacy, admin_orders, admin_products,
-        analytics, auth, communication, coupons, dashboard, orders, products, reports, reviews,
-        settings,
+        admin, admin_communication, admin_coupons, admin_customers, admin_legacy, admin_orders,
+        admin_products, analytics, auth, communication, coupons, dashboard, orders, products,
+        reports, reviews, settings,
     },
 };
 
@@ -55,8 +55,14 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin/auth-events", get(admin_legacy::auth_events))
         .route("/api/admin/audit-log", get(admin_legacy::audit_log))
         .route("/api/admin/reviews", get(admin_legacy::reviews))
-        .route("/api/admin/reviews/{id}", axum::routing::delete(admin_legacy::delete_review))
-        .route("/api/admin/settings", axum::routing::patch(admin_legacy::update_settings))
+        .route(
+            "/api/admin/reviews/{id}",
+            axum::routing::delete(admin_legacy::delete_review),
+        )
+        .route(
+            "/api/admin/settings",
+            axum::routing::patch(admin_legacy::update_settings),
+        )
         .route("/api/admin/messages", get(admin_communication::messages))
         .route(
             "/api/admin/messages/{id}",

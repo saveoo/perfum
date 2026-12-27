@@ -61,28 +61,31 @@ pub async fn auth_events(State(state): State<AppState>) -> Result<Json<Value>, A
     )
     .fetch_all(&state.db)
     .await?;
-    let events = rows.iter().map(|r| {
-        let event_type: String = r.try_get("event_type").unwrap_or_default();
-        let label = match event_type.as_str() {
-            "login_success" => "دخول ناجح",
-            "login_failed" => "دخول فاشل",
-            "register_success" => "إنشاء حساب",
-            "register_failed" => "محاولة تسجيل فاشلة",
-            "logout" => "تسجيل خروج",
-            "admin_login_success" => "دخول إدارة ناجح",
-            "admin_login_failed" => "دخول إدارة فاشل",
-            "admin_logout" => "خروج إدارة",
-            _ => event_type.as_str(),
-        };
-        serde_json::json!({
-            "id": r.try_get::<i64,_>("id").unwrap_or_default(),
-            "event": label,
-            "user": r.try_get::<String,_>("user_name").unwrap_or_else(|_| "—".into()),
-            "ip": r.try_get::<String,_>("ip_address").unwrap_or_default(),
-            "device": r.try_get::<String,_>("user_agent").unwrap_or_default(),
-            "createdAt": r.try_get::<String,_>("created_at").unwrap_or_default()
+    let events = rows
+        .iter()
+        .map(|r| {
+            let event_type: String = r.try_get("event_type").unwrap_or_default();
+            let label = match event_type.as_str() {
+                "login_success" => "دخول ناجح",
+                "login_failed" => "دخول فاشل",
+                "register_success" => "إنشاء حساب",
+                "register_failed" => "محاولة تسجيل فاشلة",
+                "logout" => "تسجيل خروج",
+                "admin_login_success" => "دخول إدارة ناجح",
+                "admin_login_failed" => "دخول إدارة فاشل",
+                "admin_logout" => "خروج إدارة",
+                _ => event_type.as_str(),
+            };
+            serde_json::json!({
+                "id": r.try_get::<i64,_>("id").unwrap_or_default(),
+                "event": label,
+                "user": r.try_get::<String,_>("user_name").unwrap_or_else(|_| "—".into()),
+                "ip": r.try_get::<String,_>("ip_address").unwrap_or_default(),
+                "device": r.try_get::<String,_>("user_agent").unwrap_or_default(),
+                "createdAt": r.try_get::<String,_>("created_at").unwrap_or_default()
+            })
         })
-    }).collect::<Vec<_>>();
+        .collect::<Vec<_>>();
     Ok(Json(serde_json::json!({"events":events})))
 }
 
@@ -93,26 +96,29 @@ pub async fn audit_log(State(state): State<AppState>) -> Result<Json<Value>, App
     )
     .fetch_all(&state.db)
     .await?;
-    let events = rows.iter().map(|r| {
-        let role: String = r.try_get("actor_role").unwrap_or_default();
-        let role_label = match role.as_str() {
-            "owner" => "مالك المتجر",
-            "manager" => "مدير",
-            "orders" => "إدارة الطلبات",
-            "catalog" => "إدارة المنتجات",
-            "support" => "خدمة العملاء",
-            "analyst" => "محلل",
-            _ => role.as_str(),
-        };
-        serde_json::json!({
-            "id": r.try_get::<i64,_>("id").unwrap_or_default(),
-            "actor": r.try_get::<String,_>("actor_name").unwrap_or_default(),
-            "role": role_label,
-            "action": r.try_get::<String,_>("action").unwrap_or_default(),
-            "target": r.try_get::<String,_>("target").unwrap_or_default(),
-            "createdAt": r.try_get::<String,_>("created_at").unwrap_or_default()
+    let events = rows
+        .iter()
+        .map(|r| {
+            let role: String = r.try_get("actor_role").unwrap_or_default();
+            let role_label = match role.as_str() {
+                "owner" => "مالك المتجر",
+                "manager" => "مدير",
+                "orders" => "إدارة الطلبات",
+                "catalog" => "إدارة المنتجات",
+                "support" => "خدمة العملاء",
+                "analyst" => "محلل",
+                _ => role.as_str(),
+            };
+            serde_json::json!({
+                "id": r.try_get::<i64,_>("id").unwrap_or_default(),
+                "actor": r.try_get::<String,_>("actor_name").unwrap_or_default(),
+                "role": role_label,
+                "action": r.try_get::<String,_>("action").unwrap_or_default(),
+                "target": r.try_get::<String,_>("target").unwrap_or_default(),
+                "createdAt": r.try_get::<String,_>("created_at").unwrap_or_default()
+            })
         })
-    }).collect::<Vec<_>>();
+        .collect::<Vec<_>>();
     Ok(Json(serde_json::json!({"events":events})))
 }
 
@@ -124,17 +130,20 @@ pub async fn reviews(State(state): State<AppState>) -> Result<Json<Value>, AppEr
     )
     .fetch_all(&state.db)
     .await?;
-    let reviews = rows.iter().map(|r| {
-        serde_json::json!({
-            "id": r.try_get::<i64,_>("id").unwrap_or_default(),
-            "productId": r.try_get::<String,_>("product_id").unwrap_or_default(),
-            "productName": r.try_get::<String,_>("product_name").unwrap_or_default(),
-            "author": r.try_get::<String,_>("author").unwrap_or_default(),
-            "rating": r.try_get::<i64,_>("rating").unwrap_or_default(),
-            "comment": r.try_get::<String,_>("comment").unwrap_or_default(),
-            "createdAt": r.try_get::<String,_>("created_at").unwrap_or_default()
+    let reviews = rows
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "id": r.try_get::<i64,_>("id").unwrap_or_default(),
+                "productId": r.try_get::<String,_>("product_id").unwrap_or_default(),
+                "productName": r.try_get::<String,_>("product_name").unwrap_or_default(),
+                "author": r.try_get::<String,_>("author").unwrap_or_default(),
+                "rating": r.try_get::<i64,_>("rating").unwrap_or_default(),
+                "comment": r.try_get::<String,_>("comment").unwrap_or_default(),
+                "createdAt": r.try_get::<String,_>("created_at").unwrap_or_default()
+            })
         })
-    }).collect::<Vec<_>>();
+        .collect::<Vec<_>>();
     Ok(Json(serde_json::json!({"reviews":reviews})))
 }
 
@@ -172,9 +181,18 @@ pub async fn delete_review(
 }
 
 const SETTING_KEYS: &[&str] = &[
-    "brand_name", "brand_sub", "announcement", "hero_note", "hero_title",
-    "hero_desc", "hero_image", "free_shipping_threshold", "shipping_fee",
-    "whatsapp", "email", "footer_tagline",
+    "brand_name",
+    "brand_sub",
+    "announcement",
+    "hero_note",
+    "hero_title",
+    "hero_desc",
+    "hero_image",
+    "free_shipping_threshold",
+    "shipping_fee",
+    "whatsapp",
+    "email",
+    "footer_tagline",
 ];
 
 pub async fn update_settings(
@@ -182,10 +200,14 @@ pub async fn update_settings(
     Extension(actor): Extension<AdminActor>,
     Json(input): Json<Value>,
 ) -> Result<Json<Value>, AppError> {
-    let object = input.as_object().ok_or(AppError::BadRequest("بيانات الإعدادات غير صالحة."))?;
+    let object = input
+        .as_object()
+        .ok_or(AppError::BadRequest("بيانات الإعدادات غير صالحة."))?;
     let mut updates = Vec::<(String, String)>::new();
     for key in SETTING_KEYS {
-        let Some(value) = object.get(*key) else { continue };
+        let Some(value) = object.get(*key) else {
+            continue;
+        };
         let value = match value {
             Value::String(s) => s.trim().to_owned(),
             Value::Number(n) => n.to_string(),
@@ -196,10 +218,13 @@ pub async fn update_settings(
             return Err(AppError::BadRequest("إحدى قيم الإعدادات أطول من المسموح."));
         }
         if *key == "free_shipping_threshold" || *key == "shipping_fee" {
-            let amount = value.parse::<i64>()
-                .map_err(|_| AppError::BadRequest("قيمة الشحن وحد الشحن المجاني يجب أن تكون رقماً."))?;
+            let amount = value.parse::<i64>().map_err(|_| {
+                AppError::BadRequest("قيمة الشحن وحد الشحن المجاني يجب أن تكون رقماً.")
+            })?;
             if !(0..=1_000_000).contains(&amount) {
-                return Err(AppError::BadRequest("قيمة الشحن أو الحد المجاني خارج النطاق المسموح."));
+                return Err(AppError::BadRequest(
+                    "قيمة الشحن أو الحد المجاني خارج النطاق المسموح.",
+                ));
             }
         }
         updates.push(((*key).to_owned(), value));
@@ -221,7 +246,9 @@ pub async fn update_settings(
         .await?;
     }
     let mut settings = Map::new();
-    let rows = sqlx::query("SELECT key,value FROM settings").fetch_all(&mut *tx).await?;
+    let rows = sqlx::query("SELECT key,value FROM settings")
+        .fetch_all(&mut *tx)
+        .await?;
     for row in rows {
         let key: String = row.try_get("key")?;
         let value: String = row.try_get("value")?;
@@ -235,10 +262,18 @@ pub async fn update_settings(
     .bind(&actor.name)
     .bind(&actor.role)
     .bind("store_settings_updated")
-    .bind(updates.iter().map(|(k,_)|k.as_str()).collect::<Vec<_>>().join(","))
+    .bind(
+        updates
+            .iter()
+            .map(|(k, _)| k.as_str())
+            .collect::<Vec<_>>()
+            .join(","),
+    )
     .bind(now)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(serde_json::json!({"ok":true,"settings":Value::Object(settings)})))
+    Ok(Json(
+        serde_json::json!({"ok":true,"settings":Value::Object(settings)}),
+    ))
 }
