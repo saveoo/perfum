@@ -6,7 +6,10 @@ use axum::{
 use serde::Serialize;
 
 #[derive(Debug)]
-pub struct AppError(pub sqlx::Error);
+pub enum AppError {
+    NotFound,
+    Database(sqlx::Error),
+}
 
 #[derive(Serialize)]
 struct ErrorBody {
@@ -15,17 +18,22 @@ struct ErrorBody {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        tracing::error!(error = %self.0, "request failed");
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ErrorBody { error: "تعذّر إتمام الطلب حالياً." }),
-        )
-            .into_response()
+        let (status, message) = match self {
+            Self::NotFound => (StatusCode::NOT_FOUND, "العطر غير موجود."),
+            Self::Database(error) => {
+                tracing::error!(%error, "database request failed");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "تعذّر إتمام الطلب حالياً.",
+                )
+            }
+        };
+        (status, Json(ErrorBody { error: message })).into_response()
     }
 }
 
 impl From<sqlx::Error> for AppError {
     fn from(value: sqlx::Error) -> Self {
-        Self(value)
+        Self::Database(value)
     }
 }
