@@ -415,7 +415,6 @@ mod session_retention_tests {
     }
 }
 
-
 #[cfg(test)]
 mod cairo_timezone_tests {
     use super::cairo_midnight_utc;
