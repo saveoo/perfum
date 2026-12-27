@@ -56,7 +56,7 @@ The production schema may include additive columns and indexes beyond the declar
 - Dynamic per-product SEO: Rust now serves `/product.html?id=...` from the active product record, preserving the existing static page and storefront JavaScript while rendering title, description, canonical, Open Graph, Twitter metadata, and Product JSON-LD. `/sitemap.xml` is generated from active database products; `robots.txt` remains a static asset. SEO unit tests are added and passed in GitHub Actions (format, Clippy, full test suite, and release build).
 - Customer password reset, profile editing, and saved-address management were not found as dedicated API handlers in the inspected Python server. They are not legacy endpoints to port, but remain unmet items if required in the new product scope.
 - Leptos SSR/hydration has not been adopted. Existing HTML/CSS/JS are static assets; that is acceptable as a transitional frontend, but must not be described as a Rust frontend rewrite.
-- Browser end-to-end coverage, concurrency stress, real Altare-like deployment rehearsal, backup/restore rehearsal, and monitoring/alerting remain outstanding.
+- Browser end-to-end coverage, broader concurrency/load stress beyond the new two-request file-backed SQLite race test, real Altare deployment rehearsal, backup/restore rehearsal, and monitoring/alerting remain outstanding.
 - Existing `saja-perfumes/render.yaml` still specifies Python. No production deployment or cutover has been performed.
 
 ## Security and data handling
@@ -68,7 +68,7 @@ The production schema may include additive columns and indexes beyond the declar
 
 ## Verification update
 
-The GitHub Actions Rust quality gate completed successfully on 2026-12-27: rustfmt verification, Clippy with warnings denied, all Rust tests, and release compilation. The successful run is linked from the migration branch Actions page. This is source/build verification only; it does not replace browser E2E, a Docker image build, Altare staging rehearsal, or production data compatibility testing.
+The GitHub Actions Rust quality gate completed successfully on 2026-12-27: rustfmt verification, Clippy with warnings denied, all Rust tests, release compilation, Node syntax checks for storefront and inline dashboard JavaScript, Docker image construction, and a runtime-image exclusion check for Python and SQLite data files. The file-backed concurrent-checkout test passed in the same gate. This is source/build verification only; it does not replace browser E2E, Altare staging rehearsal, or production data compatibility testing.
 
 
 ## Latest additions (2026-12-27)
@@ -92,3 +92,9 @@ Rust integration tests now create a synthetic database matching the legacy Pytho
 ## Current CI scope
 
 The Rust workflow verifies formatting, Clippy, unit/integration tests, release build, Docker build, and absence of Python/database artifacts in the runtime image. It does not yet run a browser automation journey. Browser E2E, concurrent multi-request stress on a file-backed SQLite database, actual Altare environment validation, notification delivery, and backup/restore rehearsal remain cutover blockers.
+
+
+## Additional reliability checks (2026-12-27)
+
+- Checkout idempotency now has a file-backed SQLite concurrency test that races two identical requests across a five-connection pool and asserts one order, one stock decrement, one outbox row, and identical response bodies.
+- Readiness has a negative-path API test: `/api/ready` must return an error when the SQLite pool is closed. This does not replace a real process/container probe against a mounted persistent volume.
