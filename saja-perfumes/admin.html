@@ -625,7 +625,7 @@
 
       async function loadTab(tab) {
         activeTab = tab;
-        const allowed = ["overview","orders","products","customers","reports","coupons","reviews","messages","newsletter","auth-events","settings"];
+        const allowed = ["overview","orders","products","customers","reports","analytics","coupons","reviews","messages","newsletter","auth-events","staff","audit-log","settings"];
         if (!allowed.includes(tab)) tab = "overview";
         if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
         document.querySelectorAll("[data-tab]").forEach((b) => {
