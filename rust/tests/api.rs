@@ -350,17 +350,28 @@ async fn admin_api_requires_a_valid_bearer_session_and_fails_closed_for_unknown_
     assert_eq!(response.status(), 401);
 }
 
-
 #[tokio::test]
 async fn admin_customer_endpoints_require_authentication() {
     let pool = test_pool().await;
     let response = app(pool.clone())
-        .oneshot(Request::builder().uri("/api/admin/customers").body(Body::empty()).unwrap())
-        .await.unwrap();
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/customers")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 401);
 
     let response = app(pool)
-        .oneshot(Request::builder().uri("/api/admin/customers/01012345678").body(Body::empty()).unwrap())
-        .await.unwrap();
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/customers/01012345678")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 401);
 }
