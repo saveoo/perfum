@@ -99,16 +99,14 @@ test("customer and administrator sessions work with synthetic credentials", asyn
   await page.request.post("/api/auth/logout");
 
   await page.goto("/admin.html");
-  await expect(page.locator("body")).toContainText(/تسجيل الدخول|لوحة التحكم/);
-  const adminLogin = await page.request.post("/api/admin/login", {
-    data: { password: "synthetic-admin-password" }
-  });
-  expect(adminLogin.ok()).toBeTruthy();
-  const admin = await adminLogin.json();
-  const summary = await page.request.get("/api/admin/summary", {
-    headers: { Authorization: `Bearer ${admin.token}` }
-  });
-  expect(summary.ok()).toBeTruthy();
+  await expect(page.locator("#login-view")).toBeVisible();
+  await page.locator("#admin-password").fill("synthetic-admin-password");
+  await page.locator("#login-form button[type=submit]").click();
+  await expect(page.locator("#dashboard-view")).toBeVisible();
+  await expect(page.locator("#login-view")).toBeHidden();
+  await expect(page.locator("#tab-content")).not.toBeEmpty();
+  await page.locator('[data-tab="orders"]').click();
+  await expect(page.locator("#tab-content")).toContainText("الطلبات");
 });
 
 
