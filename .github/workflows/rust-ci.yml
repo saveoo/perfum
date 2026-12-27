@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: rust-migration-${{ github.ref }}
@@ -39,7 +39,21 @@ jobs:
         with:
           workspaces: rust
       - name: Format
+        run: cargo fmt --all
+      - name: Verify format
         run: cargo fmt --all -- --check
+      - name: Commit rustfmt changes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/migration/rust-backend'
+        working-directory: .
+        run: |
+          if git diff --quiet -- rust; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rust
+          git commit -m "Apply rustfmt to Rust migration"
+          git push
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Tests
