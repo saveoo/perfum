@@ -1537,9 +1537,11 @@ async fn dynamic_product_page_renders_database_metadata_and_structured_data() {
     let html = String::from_utf8(html.to_vec()).unwrap();
     assert!(html.contains("<title>العود — سَجَى</title>"));
     assert!(html.contains(r#"name="description" content="زعفران عطر شرقي فاخر""#));
-    assert!(html.contains(
-        r#"rel="canonical" href="https://perfum.go.altare.global/product.html?id=oud""#
-    ));
+    assert!(
+        html.contains(
+            r#"rel="canonical" href="https://perfum.go.altare.global/product.html?id=oud""#
+        )
+    );
     assert!(html.contains(r#"id="product-jsonld" type="application/ld+json""#));
     assert!(html.contains(r#""lowPrice":780"#));
     assert!(html.contains(r#""highPrice":1290"#));
