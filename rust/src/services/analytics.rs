@@ -351,7 +351,7 @@ mod maintenance_tests {
 
 #[cfg(test)]
 mod session_retention_tests {
-    use super::super::run_maintenance;
+    use super::run_maintenance;
     use chrono::{Duration, Utc};
     use sqlx::sqlite::SqlitePoolOptions;
 
