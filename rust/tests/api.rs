@@ -1220,11 +1220,13 @@ async fn checkout_replay_does_not_create_a_second_order_or_decrement_stock_twice
     assert_eq!(outbox_rows, 1);
 }
 
-
 #[tokio::test]
 async fn concurrent_file_backed_checkout_replays_one_order_and_reserves_stock_once() {
     use sqlx::sqlite::SqliteConnectOptions;
-    use std::{str::FromStr, time::{Duration, SystemTime, UNIX_EPOCH}};
+    use std::{
+        str::FromStr,
+        time::{Duration, SystemTime, UNIX_EPOCH},
+    };
 
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1307,18 +1309,19 @@ async fn concurrent_file_backed_checkout_replays_one_order_and_reserves_stock_on
         "giftMessage": "",
         "couponCode": "",
         "items": [{"id":"concurrent-oud","size":"50","qty":2}]
-    }).to_string();
-    let request = || Request::builder()
-        .method(Method::POST)
-        .uri("/api/orders")
-        .header("content-type", "application/json")
-        .body(Body::from(payload.clone()))
-        .unwrap();
+    })
+    .to_string();
+    let request = || {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/api/orders")
+            .header("content-type", "application/json")
+            .body(Body::from(payload.clone()))
+            .unwrap()
+    };
     let router = app(pool.clone());
-    let (first, second) = tokio::join!(
-        router.clone().oneshot(request()),
-        router.oneshot(request())
-    );
+    let (first, second) =
+        tokio::join!(router.clone().oneshot(request()), router.oneshot(request()));
     let first = first.unwrap();
     let second = second.unwrap();
     assert!([201, 200].contains(&first.status().as_u16()));
