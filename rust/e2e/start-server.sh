@@ -5,7 +5,11 @@ RUST_DIR="$(cd "$E2E_DIR/.." && pwd)"
 ROOT="$(cd "$RUST_DIR/.." && pwd)"
 BIN="$RUST_DIR/target/release/saja-server"
 TMP="$(mktemp -d)"
-DB="$TMP/e2e.sqlite"
+DB="${SAJA_E2E_DB_PATH:-$TMP/e2e.sqlite}"
+if [[ -n "${SAJA_E2E_DB_PATH:-}" ]]; then
+  mkdir -p "$(dirname "$DB")"
+  [[ ! -e "$DB" ]] || { echo "Refusing to overwrite existing E2E fixture database: $DB" >&2; exit 1; }
+fi
 PID=""
 
 cleanup() {
@@ -55,6 +59,11 @@ INSERT INTO coupons(code,percent,active,created_at,expires_at,usage_limit)
 VALUES('TEST10',10,1,'2026-12-27T00:00:00Z','',10);
 INSERT INTO settings(key,value) VALUES ('shipping_fee','60'),('free_shipping_threshold','800');
 SQL
+
+if [[ "${SAJA_E2E_FIXTURE_ONLY:-0}" == "1" ]]; then
+  echo "Synthetic Rust E2E database created at $DB"
+  exit 0
+fi
 
 export HOST=127.0.0.1
 export PORT=18765
