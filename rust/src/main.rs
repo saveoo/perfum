@@ -32,7 +32,10 @@ async fn main() -> anyhow::Result<()> {
         "Saja Rust server is ready"
     );
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("HTTP server stopped unexpectedly")?;

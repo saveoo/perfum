@@ -284,7 +284,7 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
         .oneshot(
             Request::builder()
                 .uri("/api/auth/me")
-                .header("cookie", &cookie)
+                .header("cookie", cookie.as_str())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -299,7 +299,7 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
             Request::builder()
                 .method(Method::POST)
                 .uri("/api/auth/logout")
-                .header("cookie", &cookie)
+                .header("cookie", cookie.as_str())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -311,7 +311,7 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
         .oneshot(
             Request::builder()
                 .uri("/api/auth/me")
-                .header("cookie", &cookie)
+                .header("cookie", cookie.as_str())
                 .body(Body::empty())
                 .unwrap(),
         )
