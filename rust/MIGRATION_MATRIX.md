@@ -75,7 +75,7 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 
 ## Notification and upload status
 
-- New-order Telegram alerts are sent asynchronously after order commit, using the legacy environment variable names. They retry a bounded number of times and never log the bot token. Delivery is best-effort only; a durable outbox and restart recovery remain pending.
+- New-order Telegram alerts are enqueued transactionally in SQLite and delivered by a background worker using the legacy environment variable names. Retries use bounded exponential backoff; stale processing rows are recovered after restart. Delivery is at-least-once, and actual staging delivery still needs verification.
 - Product image upload is implemented through the legacy `dataUrl` JSON contract. The endpoint is protected by the catalog-write permission, the body limit is 8 MB, and decoded image bytes are capped at 5 MiB with MIME/signature matching. End-to-end storage and static retrieval still need staging verification.
 - Staff listing is implemented for owners only. Employee account creation/update remains gated pending explicit owner approval.
 - Analytics cleanup uses the actual Africa/Cairo timezone rules for seasonal cutoffs.
@@ -111,3 +111,15 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | Initial order-status history backfill | Implemented once per order |
 | Expired session/auth cleanup | Rust scheduled maintenance handles expiry/retention |
 | Seed products/coupons on empty DB | Intentionally not copied; prevents accidental demo data injection |
+
+
+## Durable notifications
+
+| Component | Rust status |
+|---|---|
+| Transactional enqueue | Implemented; outbox row commits with the order |
+| Persistent queue | Implemented in `0003_notification_outbox.sql` |
+| Retry policy | Implemented; three HTTP attempts per worker pass and up to eight persisted attempts with exponential backoff |
+| Crash recovery | Implemented; stale processing claims are eligible again after five minutes |
+| Delivery semantics | At-least-once; a rare duplicate is possible if Telegram accepts a message immediately before process failure |
+| Staging verification | Pending real Telegram credentials and a controlled test order |
