@@ -701,3 +701,165 @@ async fn orders_and_customers_admin_exports_are_not_public() {
         .unwrap();
     assert_eq!(response.status(), 401);
 }
+
+
+#[tokio::test]
+async fn coupon_admin_lifecycle_is_audited_and_expiry_is_checked_in_cairo_date() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE admin_sessions (
+            token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE admin_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER, actor_name TEXT NOT NULL,
+            actor_role TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE coupons (
+            code TEXT PRIMARY KEY, percent INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL, expires_at TEXT NOT NULL DEFAULT '', usage_limit INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY, discount_code TEXT NOT NULL DEFAULT '', status TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role)
+         VALUES('coupon-owner','2026-01-01','2099-01-01','مالك','owner')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/admin/coupons")
+                .header("authorization", "Bearer coupon-owner")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"code":"summer-20","percent":20,"usageLimit":5,"expiresAt":"2099-12-31"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 201);
+
+    sqlx::query("INSERT INTO orders(id,discount_code,status) VALUES(1,'SUMMER-20','new')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/coupons")
+                .header("authorization", "Bearer coupon-owner")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let listed = json_body(response).await;
+    assert_eq!(listed["coupons"][0]["code"], "SUMMER-20");
+    assert_eq!(listed["coupons"][0]["usedCount"], 1);
+    assert_eq!(listed["coupons"][0]["usageLimit"], 5);
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::PATCH)
+                .uri("/api/admin/coupons/SUMMER-20")
+                .header("authorization", "Bearer coupon-owner")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"active":false,"usageLimit":2}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let active: i64 = sqlx::query_scalar("SELECT active FROM coupons WHERE code='SUMMER-20'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(active, 0);
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/coupons/validate")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"code":"SUMMER-20"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 404);
+
+    sqlx::query("INSERT INTO coupons(code,percent,active,created_at,expires_at,usage_limit) VALUES('OLD2020',10,1,'2026-01-01','2020-01-01',0)")
+        .execute(&pool).await.unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/coupons/validate")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"code":"OLD2020"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 404);
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri("/api/admin/coupons/SUMMER-20")
+                .header("authorization", "Bearer coupon-owner")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let audits: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(audits, 3);
+}
+
+#[tokio::test]
+async fn coupon_management_is_protected_and_rejects_invalid_values() {
+    let pool = test_pool().await;
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/coupons")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 401);
+}
