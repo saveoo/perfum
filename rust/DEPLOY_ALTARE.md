@@ -13,6 +13,7 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 - Database: `SAJA_DB_PATH=/absolute/path/on/persistent-volume/saja.db`. Mount a persistent writable volume at the chosen path and point this variable to the existing database copy. The application refuses to create a missing database.
 - Owner password: keep the existing secret in `SAJA_ADMIN_PASS` (legacy name) or use `ADMIN_PASSWORD`. Do not commit either value.
 - Optional analytics flag: `SAJA_ANALYTICS_ENABLED=true|false`.
+- Optional Telegram alerts: preserve the existing `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` secrets. Leave both unset to disable alerts. Do not put their values in the image, repository, or logs.
 
 ## Preflight
 
@@ -31,3 +32,8 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 - On rollback, restore the previous Python start command and matching application artifact; point it at the same database only after confirming no Rust schema or data changes were introduced.
 - Current Rust code intentionally performs no startup schema migrations. If any future release changes the schema, take and verify a backup first and define a tested forward/rollback migration before deployment.
 - Never delete or replace the persistent database during rollback.
+
+
+## Telegram notification behavior
+
+Rust sends a Telegram order alert after the order and its line items commit successfully. It makes up to three in-memory delivery attempts. This is best-effort delivery, not a durable queue: a process crash between commit and successful send can lose an alert. Monitor structured warning logs and keep the legacy Python service available for rollback until a durable notification outbox is implemented and tested.
