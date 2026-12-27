@@ -15,6 +15,7 @@ async fn pool() -> SqlitePool {
         .unwrap();
     for sql in [
         "CREATE TABLE admin_sessions(token TEXT PRIMARY KEY,created_at TEXT,expires_at TEXT,actor_user_id INTEGER,actor_name TEXT,actor_role TEXT)",
+        "CREATE TABLE admin_users(id INTEGER PRIMARY KEY,username TEXT,display_name TEXT,password_hash TEXT,role TEXT,totp_secret TEXT,totp_enabled INTEGER,active INTEGER,created_at TEXT,updated_at TEXT)",
         "CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT)",
         "CREATE TABLE auth_events(id INTEGER PRIMARY KEY,user_id INTEGER,event_type TEXT,ip_address TEXT,user_agent TEXT,created_at TEXT)",
         "CREATE TABLE admin_audit_log(id INTEGER PRIMARY KEY,actor_user_id INTEGER,actor_name TEXT,actor_role TEXT,action TEXT,target TEXT,created_at TEXT)",
@@ -158,5 +159,34 @@ async fn owner_only_audit_log_rejects_non_owner_roles() {
         .oneshot(admin_request(Method::GET, "/api/admin/audit-log", None))
         .await
         .unwrap();
+    assert_eq!(response.status(), 403);
+}
+
+
+#[tokio::test]
+async fn owner_staff_directory_never_exposes_credentials_or_totp_secrets() {
+    let pool = pool().await;
+    sqlx::query("INSERT INTO admin_users VALUES(3,'worker','موظف','HASH_MUST_NOT_LEAK','orders','SECRET_MUST_NOT_LEAK',1,1,'2026-12-27','2026-12-27')")
+        .execute(&pool).await.unwrap();
+    let response = app(pool)
+        .oneshot(admin_request(Method::GET, "/api/admin/staff", None))
+        .await.unwrap();
+    assert_eq!(response.status(), 200);
+    let json = body(response).await;
+    assert_eq!(json["staff"][0]["username"], "worker");
+    assert_eq!(json["staff"][0]["roleLabel"], "الطلبات");
+    assert_eq!(json["staff"][0]["twoFactorEnabled"], true);
+    assert!(json["staff"][0].get("password_hash").is_none());
+    assert!(json["staff"][0].get("totp_secret").is_none());
+    assert!(json["roles"].as_array().unwrap().iter().all(|role| role["id"] != "owner"));
+}
+
+#[tokio::test]
+async fn staff_directory_is_owner_only() {
+    let pool = pool().await;
+    sqlx::query("UPDATE admin_sessions SET actor_role='manager'").execute(&pool).await.unwrap();
+    let response = app(pool)
+        .oneshot(admin_request(Method::GET, "/api/admin/staff", None))
+        .await.unwrap();
     assert_eq!(response.status(), 403);
 }
