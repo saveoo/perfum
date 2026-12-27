@@ -86,3 +86,14 @@ Rust now also serves the legacy admin order-alert, authentication-event, audit-l
 - New orders trigger an asynchronous Telegram alert after commit. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; delivery is best-effort with bounded in-memory retries, not a durable outbox.
 - Cairo date cutoffs use the Africa/Cairo timezone database, including winter and summer offsets.
 - CI includes Rust formatting, Clippy, tests, release compilation, and Docker image build. A smoke check verifies that the runtime image excludes the Python server and SQLite database file.
+
+
+## Current migration status — 2026-12-27
+
+The Rust service now includes the legacy admin read/write routes described in `FEATURE_INVENTORY.md`, transactional order idempotency, an additive SQLite compatibility migration, durable Telegram notification outbox processing, image upload, product SEO rendering, sitemap generation, and scheduled analytics/session maintenance.
+
+The Rust CI pipeline has passed Rust formatting, Clippy with warnings denied, the complete Rust test suite, release compilation, Docker image construction, and a container check that Python and SQLite data files are excluded from the runtime image. Synthetic legacy-database migration tests are being added to the same gate; consult the latest Actions run before treating them as passed.
+
+The browser interface remains the existing HTML/CSS/JavaScript assets served by Axum. It is not a Leptos rewrite. No production deployment, live-database migration, browser E2E rehearsal, real Telegram delivery check, backup/restore rehearsal, or Altare cutover has been performed. Do not switch production to Rust until those gates and owner decisions are complete.
+
+The old Python service remains in the repository as the rollback implementation. It is not copied into the Rust production image and is not needed by the Rust server at runtime.
