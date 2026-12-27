@@ -260,15 +260,14 @@ fn valid_uuid(v: &str) -> bool {
         })
 }
 
-
 /// Periodic, restart-safe maintenance for analytics and expired authentication state.
 /// Aggregation is idempotent because old event rows are removed in the same transaction
 /// that writes their daily totals.
 pub async fn run_maintenance(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
     cleanup(pool).await?;
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
-    let auth_cutoff = (Utc::now() - Duration::days(180))
-        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let auth_cutoff =
+        (Utc::now() - Duration::days(180)).to_rfc3339_opts(SecondsFormat::Secs, false);
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM customer_sessions WHERE expires_at <= ?")
         .bind(&now)
@@ -286,7 +285,6 @@ pub async fn run_maintenance(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error>
     Ok(())
 }
 
-
 #[cfg(test)]
 mod maintenance_tests {
     use super::cleanup;
@@ -294,8 +292,11 @@ mod maintenance_tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn fixture() -> sqlx::SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1)
-            .connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         for sql in [
             "CREATE TABLE analytics_meta(id INTEGER PRIMARY KEY,start_date TEXT NOT NULL,last_cleanup_date TEXT)",
             "CREATE TABLE analytics_events(id INTEGER PRIMARY KEY,visitor_hash TEXT NOT NULL,path TEXT NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL)",
@@ -315,11 +316,17 @@ mod maintenance_tests {
         cleanup(&pool).await.unwrap();
         cleanup(&pool).await.unwrap();
         let views: i64 = sqlx::query_scalar("SELECT SUM(page_views) FROM analytics_daily")
-            .fetch_one(&pool).await.unwrap();
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         let visitors: i64 = sqlx::query_scalar("SELECT SUM(browsers) FROM analytics_daily")
-            .fetch_one(&pool).await.unwrap();
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM analytics_events")
-            .fetch_one(&pool).await.unwrap();
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert_eq!(views, 2);
         assert_eq!(visitors, 1);
         assert_eq!(remaining, 0);
@@ -332,7 +339,9 @@ mod maintenance_tests {
         left.unwrap();
         right.unwrap();
         let views: i64 = sqlx::query_scalar("SELECT SUM(page_views) FROM analytics_daily")
-            .fetch_one(&pool).await.unwrap();
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert_eq!(views, 2);
     }
 }

@@ -64,7 +64,6 @@ struct ProductPrices {
     size_100: i64,
 }
 
-
 /// Render the legacy product page with crawlable metadata from the authoritative
 /// SQLite record. The storefront JavaScript remains unchanged and hydrates the
 /// same product detail UI after the HTML response is received.
@@ -73,7 +72,12 @@ pub async fn seo_product_page(
     Query(query): Query<ProductPageQuery>,
 ) -> Result<Html<String>, AppError> {
     let id = query.id.trim();
-    if id.is_empty() || id.len() > 120 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+    if id.is_empty()
+        || id.len() > 120
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
         return Err(AppError::NotFound("العطر غير موجود."));
     }
     let row = sqlx::query("SELECT * FROM products WHERE id=? AND COALESCE(archived,0)=0")
@@ -105,8 +109,12 @@ pub async fn seo_product_page(
 }
 
 fn html_escape(value: &str) -> String {
-    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-        .replace('"', "&quot;").replace('\'', "&#39;")
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }
 
 fn url_component(value: &str) -> String {
@@ -122,8 +130,12 @@ fn url_component(value: &str) -> String {
 }
 
 fn set_tag_value(document: &mut String, prefix: &str, suffix: &str, value: &str) {
-    let Some(start) = document.find(prefix).map(|i| i + prefix.len()) else { return };
-    let Some(end_rel) = document[start..].find(suffix) else { return };
+    let Some(start) = document.find(prefix).map(|i| i + prefix.len()) else {
+        return;
+    };
+    let Some(end_rel) = document[start..].find(suffix) else {
+        return;
+    };
     document.replace_range(start..start + end_rel, &html_escape(value));
 }
 
@@ -139,18 +151,30 @@ fn render_product_seo(
     price_100: i64,
     stock: i64,
 ) -> String {
-    let description = [short_notes.trim(), description.trim()].into_iter()
-        .filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+    let description = [short_notes.trim(), description.trim()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let description: String = description.chars().take(300).collect();
     let title = format!("{name} — سَجَى");
-    let canonical = format!("https://perfum.go.altare.global/product.html?id={}", url_component(product_id));
+    let canonical = format!(
+        "https://perfum.go.altare.global/product.html?id={}",
+        url_component(product_id)
+    );
     let image = image.trim();
     let image_url = if image.starts_with("https://") {
         image.to_owned()
     } else {
-        format!("https://perfum.go.altare.global/{}", image.trim_start_matches('/'))
+        format!(
+            "https://perfum.go.altare.global/{}",
+            image.trim_start_matches('/')
+        )
     };
-    let prices = [price_50, price_100].into_iter().filter(|p| *p > 0).collect::<Vec<_>>();
+    let prices = [price_50, price_100]
+        .into_iter()
+        .filter(|p| *p > 0)
+        .collect::<Vec<_>>();
     let mut schema = serde_json::json!({
         "@context":"https://schema.org",
         "@type":"Product",
@@ -176,23 +200,80 @@ fn render_product_seo(
     if let Some(start) = html.to_ascii_lowercase().find("<title>") {
         if let Some(end_rel) = html[start..].to_ascii_lowercase().find("</title>") {
             let end = start + end_rel + "</title>".len();
-            html.replace_range(start..end, &format!("<title>{}</title>", html_escape(&title)));
+            html.replace_range(
+                start..end,
+                &format!("<title>{}</title>", html_escape(&title)),
+            );
         }
     }
-    set_tag_value(&mut html, r#"<meta name="description" content=""#, "\"", &description);
-    set_tag_value(&mut html, r#"<link rel="canonical" href=""#, "\"", &canonical);
-    set_tag_value(&mut html, r#"<meta property="og:type" content=""#, "\"", "product");
-    set_tag_value(&mut html, r#"<meta property="og:title" content=""#, "\"", &title);
-    set_tag_value(&mut html, r#"<meta property="og:description" content=""#, "\"", &description);
-    set_tag_value(&mut html, r#"<meta property="og:url" content=""#, "\"", &canonical);
-    set_tag_value(&mut html, r#"<meta property="og:image" content=""#, "\"", &image_url);
-    set_tag_value(&mut html, r#"<meta name="twitter:title" content=""#, "\"", &title);
-    set_tag_value(&mut html, r#"<meta name="twitter:description" content=""#, "\"", &description);
-    set_tag_value(&mut html, r#"<meta name="twitter:image" content=""#, "\"", &image_url);
+    set_tag_value(
+        &mut html,
+        r#"<meta name="description" content=""#,
+        "\"",
+        &description,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<link rel="canonical" href=""#,
+        "\"",
+        &canonical,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta property="og:type" content=""#,
+        "\"",
+        "product",
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta property="og:title" content=""#,
+        "\"",
+        &title,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta property="og:description" content=""#,
+        "\"",
+        &description,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta property="og:url" content=""#,
+        "\"",
+        &canonical,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta property="og:image" content=""#,
+        "\"",
+        &image_url,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta name="twitter:title" content=""#,
+        "\"",
+        &title,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta name="twitter:description" content=""#,
+        "\"",
+        &description,
+    );
+    set_tag_value(
+        &mut html,
+        r#"<meta name="twitter:image" content=""#,
+        "\"",
+        &image_url,
+    );
     if !html.contains(r#"id="product-jsonld""#) {
-        let json = serde_json::to_string(&schema).unwrap_or_else(|_| "{}".to_owned())
-            .replace('&', "\\u0026").replace('<', "\\u003c").replace('>', "\\u003e");
-        let script = format!(r#"<script id="product-jsonld" type="application/ld+json">{json}</script>"#);
+        let json = serde_json::to_string(&schema)
+            .unwrap_or_else(|_| "{}".to_owned())
+            .replace('&', "\\u0026")
+            .replace('<', "\\u003c")
+            .replace('>', "\\u003e");
+        let script =
+            format!(r#"<script id="product-jsonld" type="application/ld+json">{json}</script>"#);
         if let Some(head_end) = html.to_ascii_lowercase().find("</head>") {
             html.insert_str(head_end, &script);
         }
@@ -200,17 +281,16 @@ fn render_product_seo(
     html
 }
 
-
 /// Generate a sitemap from the live, non-archived catalog instead of the
 /// stale hand-maintained product list in the static XML file.
-pub async fn sitemap(
-    State(state): State<AppState>,
-) -> Result<axum::response::Response, AppError> {
+pub async fn sitemap(State(state): State<AppState>) -> Result<axum::response::Response, AppError> {
     let rows = sqlx::query("SELECT * FROM products ORDER BY id ASC")
         .fetch_all(&state.db)
         .await?;
     let today = chrono::Utc::now().date_naive().to_string();
-    let mut xml = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#);
+    let mut xml = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
+    );
     let static_pages = [
         ("", "weekly", "1.0"),
         ("shop.html", "monthly", "0.6"),
@@ -231,7 +311,12 @@ pub async fn sitemap(
             continue;
         }
         let id: String = row.try_get("id")?;
-        if id.is_empty() || id.len() > 120 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        if id.is_empty()
+            || id.len() > 120
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
             continue;
         }
         xml.push_str(&format!(
@@ -241,7 +326,10 @@ pub async fn sitemap(
     }
     xml.push_str("</urlset>");
     axum::response::Response::builder()
-        .header(axum::http::header::CONTENT_TYPE, "application/xml; charset=utf-8")
+        .header(
+            axum::http::header::CONTENT_TYPE,
+            "application/xml; charset=utf-8",
+        )
         .body(axum::body::Body::from(xml))
         .map_err(|_| AppError::Internal("تعذّر إنشاء خريطة الموقع."))
 }
@@ -398,7 +486,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod seo_tests {
     use super::render_product_seo;
@@ -406,7 +493,18 @@ mod seo_tests {
     #[test]
     fn product_seo_includes_escaped_metadata_and_structured_offer() {
         let source = r#"<!doctype html><html><head><title>Old</title><meta name="description" content="Old"><link rel="canonical" href="old"><meta property="og:type" content="website"><meta property="og:title" content="Old"><meta property="og:description" content="Old"><meta property="og:url" content="old"><meta property="og:image" content="old"><meta name="twitter:title" content="Old"><meta name="twitter:description" content="Old"><meta name="twitter:image" content="old"></head><body></body></html>"#;
-        let html = render_product_seo(source, "oud-rose", "عطر <الورد>", "ورد وعنبر", "تركيبة ناعمة", "شرقي", "images/rose.jpg", 450, 800, 3);
+        let html = render_product_seo(
+            source,
+            "oud-rose",
+            "عطر <الورد>",
+            "ورد وعنبر",
+            "تركيبة ناعمة",
+            "شرقي",
+            "images/rose.jpg",
+            450,
+            800,
+            3,
+        );
         assert!(html.contains("<title>عطر &lt;الورد&gt; — سَجَى</title>"));
         assert!(html.contains("product.html?id=oud-rose"));
         assert!(html.contains("https://perfum.go.altare.global/images/rose.jpg"));
@@ -420,7 +518,18 @@ mod seo_tests {
     #[test]
     fn product_seo_encodes_canonical_id_and_omits_empty_offer() {
         let source = r#"<html><head><title>Old</title><meta name="description" content=""><link rel="canonical" href=""><meta property="og:type" content=""><meta property="og:title" content=""><meta property="og:description" content=""><meta property="og:url" content=""><meta property="og:image" content=""><meta name="twitter:title" content=""><meta name="twitter:description" content=""><meta name="twitter:image" content=""></head></html>"#;
-        let html = render_product_seo(source, "oud rose", "عود", "", "", "شرقي", "https://cdn.example/image.jpg", 0, 0, 0);
+        let html = render_product_seo(
+            source,
+            "oud rose",
+            "عود",
+            "",
+            "",
+            "شرقي",
+            "https://cdn.example/image.jpg",
+            0,
+            0,
+            0,
+        );
         assert!(html.contains("id=oud%20rose"));
         assert!(!html.contains(r#""availability":"https://schema.org/OutOfStock""#));
         assert!(!html.contains(r#""offers""#));
