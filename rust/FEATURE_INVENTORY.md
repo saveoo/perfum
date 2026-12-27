@@ -98,3 +98,15 @@ The Rust workflow verifies formatting, Clippy, unit/integration tests, release b
 
 - Checkout idempotency now has a file-backed SQLite concurrency test that races two identical requests across a five-connection pool and asserts one order, one stock decrement, one outbox row, and identical response bodies.
 - Readiness has a negative-path API test: `/api/ready` must return an error when the SQLite pool is closed. This does not replace a real process/container probe against a mounted persistent volume.
+
+
+## Verification and backup update (2026-12-27)
+
+- Fixed malformed raw string assertions in `rust/tests/api.rs` and aligned the file with rustfmt. The first correction commit fixed parsing; a follow-up corrected rustfmt's exact preferred wrapping. The latest CI run must pass before marking this as Tested.
+- Added `rust/scripts/sqlite-backup.sh`: consistent SQLite Online Backup API snapshot (including databases using WAL), integrity check, timestamp/size metadata, restrictive file permissions, retention pruning, and restore to a new destination only. The backup directory is rejected when it is inside the Git working tree.
+- Added `rust/scripts/test-sqlite-backup.sh` using a synthetic WAL-mode database. It verifies backup, integrity, isolated restore, preservation of product stock and order totals, and refusal to overwrite an existing destination.
+- Added the backup/restore test to `.github/workflows/rust-ci.yml`; CI installs the SQLite CLI before running the fixture.
+- Backup code and test are Implemented. Their CI verification is Pending until the workflow completes successfully. This test does not verify Altare persistent storage, offsite copies, or an actual production backup.
+- Browser Playwright E2E remains Not implemented. Existing Rust API tests are not browser verification.
+- No Altare staging, production database rehearsal, real Telegram delivery, or restore of a protected production-like database has been performed.
+- Employee account creation, role changes, activation/deactivation, password resets, and authentication changes remain Pending approval and are intentionally not implemented.
