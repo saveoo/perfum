@@ -114,7 +114,9 @@ pub async fn login(
         ));
     }
     let actor = if input.username.trim().is_empty() {
-        let configured = env::var("ADMIN_PASSWORD").unwrap_or_default();
+        let configured = env::var("ADMIN_PASSWORD")
+            .or_else(|_| env::var("SAJA_ADMIN_PASS"))
+            .unwrap_or_default();
         if configured.is_empty() {
             return Err(AppError::NotFound("تسجيل دخول الإدارة غير مهيأ على الخادم."));
         }
