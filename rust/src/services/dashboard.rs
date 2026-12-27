@@ -1,5 +1,5 @@
 use axum::{Extension, Json, extract::State};
-use chrono::{Duration, NaiveDate, SecondsFormat, Utc};
+use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlx::Row;
 use std::collections::BTreeMap;

@@ -959,3 +959,93 @@ async fn reports_reject_invalid_or_excessive_date_ranges() {
         .unwrap();
     assert_eq!(response.status(), 400);
 }
+
+
+#[tokio::test]
+async fn dashboard_summary_returns_store_metrics_and_recent_activity() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE admin_sessions (
+            token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role)
+         VALUES('dashboard-analyst','2026-01-01','2099-01-01','محلل','analyst')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY, customer_name TEXT NOT NULL, total INTEGER NOT NULL,
+            status TEXT NOT NULL, created_at TEXT NOT NULL, items_json TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE products (id TEXT PRIMARY KEY,name TEXT NOT NULL,stock INTEGER NOT NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("CREATE TABLE messages (id INTEGER PRIMARY KEY)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE newsletter (id INTEGER PRIMARY KEY)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO orders(id,customer_name,total,status,created_at,items_json) VALUES
+         (1,'عميل جديد',600,'new',strftime('%Y-%m-%dT%H:%M:%S+00:00','now'),
+          '[{\"id\":\"oud\",\"name\":\"عود\",\"qty\":2,\"unitPrice\":300,\"lineTotal\":600}]'),
+         (2,'عميل ملغي',450,'cancelled',strftime('%Y-%m-%dT%H:%M:%S+00:00','now'),'[]')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO products(id,name,stock) VALUES('oud','عود',3),('musk','مسك',20)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO messages(id) VALUES(1)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO newsletter(id) VALUES(1)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/summary")
+                .header("authorization", "Bearer dashboard-analyst")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let summary = json_body(response).await;
+    assert_eq!(summary["ordersCount"], 2);
+    assert_eq!(summary["activeOrdersCount"], 1);
+    assert_eq!(summary["pendingOrdersCount"], 1);
+    assert_eq!(summary["revenue"], 600);
+    assert_eq!(summary["averageOrderValue"], 600);
+    assert_eq!(summary["productsCount"], 2);
+    assert_eq!(summary["lowStockCount"], 1);
+    assert_eq!(summary["messagesCount"], 1);
+    assert_eq!(summary["newsletterCount"], 1);
+    assert_eq!(summary["topProducts"][0]["id"], "oud");
+    assert_eq!(summary["recentOrders"][0]["id"], 1);
+}
