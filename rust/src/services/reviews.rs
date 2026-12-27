@@ -4,8 +4,8 @@ use serde::{Deserialize,Serialize};
 use sqlx::Row;
 use crate::{error::AppError,routes::AppState,services::auth};
 #[derive(Serialize)]#[serde(rename_all="camelCase")]struct Review{ id:i64,author:String,rating:i64,comment:String,created_at:String,verified_purchase:bool }
-#[derive(Serialize)]#[serde(rename_all="camelCase")]struct ListResponse{reviews:Vec<Review>,average:f64,count:usize,can_review:bool,already_reviewed:bool,review_message:String}
-#[derive(Deserialize)]struct CreateInput{rating:i64,comment:String}
+#[derive(Serialize)]#[serde(rename_all="camelCase")]pub struct ListResponse{reviews:Vec<Review>,average:f64,count:usize,can_review:bool,already_reviewed:bool,review_message:String}
+#[derive(Deserialize)]pub struct CreateInput{rating:i64,comment:String}
 pub async fn list(State(state):State<AppState>,Path(product_id):Path<String>,headers:HeaderMap)->Result<Json<ListResponse>,AppError>{
  let user=auth::current_customer(&state.db,&headers).await?;
  let rows=sqlx::query("SELECT id,author,rating,comment,created_at,user_id FROM reviews WHERE product_id=? AND user_id IS NOT NULL ORDER BY id DESC").bind(&product_id).fetch_all(&state.db).await?;

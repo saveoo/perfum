@@ -5,7 +5,7 @@ use serde::{Deserialize,Serialize};
 use sha2::{Digest,Sha256};
 use sqlx::Row;
 use crate::{error::AppError,routes::AppState};
-#[derive(Deserialize)]#[serde(rename_all="camelCase")]struct EventInput{visitor_id:String,path:String,#[serde(rename="type",default="default_event")]event_type:String}
+#[derive(Deserialize)]#[serde(rename_all="camelCase")]pub struct EventInput{visitor_id:String,path:String,#[serde(rename="type",default="default_event")]event_type:String}
 fn default_event()->String{"pageview".to_owned()}
 pub async fn event(State(state):State<AppState>,headers:HeaderMap,Json(input):Json<EventInput>)->Result<(axum::http::StatusCode,Json<serde_json::Value>),AppError>{
  if !analytics_enabled(){return Err(AppError::NotFound("القياس غير مفعّل."));}
@@ -22,7 +22,7 @@ pub async fn event(State(state):State<AppState>,headers:HeaderMap,Json(input):Js
  Ok((axum::http::StatusCode::ACCEPTED,Json(serde_json::json!({"ok":true}))))
 }
 #[derive(Serialize)]#[serde(rename_all="camelCase")]struct Day{date:String,views:i64,browsers:i64}
-#[derive(Serialize)]#[serde(rename_all="camelCase")]struct Analytics{enabled:bool,start_date:Option<String>,online_browsers:i64,daily:Vec<Day>}
+#[derive(Serialize)]#[serde(rename_all="camelCase")]pub struct Analytics{enabled:bool,start_date:Option<String>,online_browsers:i64,daily:Vec<Day>}
 pub async fn admin_summary(State(state):State<AppState>)->Result<Json<Analytics>,AppError>{
  if !analytics_enabled(){return Ok(Json(Analytics{enabled:false,start_date:None,online_browsers:0,daily:vec![]}));}
  cleanup(&state.db).await?;

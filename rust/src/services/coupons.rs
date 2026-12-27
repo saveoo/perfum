@@ -13,6 +13,6 @@ pub async fn validate(State(state):State<AppState>,Json(input):Json<ValidateInpu
  let used:i64=sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE discount_code=? AND status!='cancelled'").bind(&code).fetch_one(&state.db).await?;
  let percent:i64=row.try_get("percent")?;let expires:String=row.try_get("expires_at")?;let limit:i64=row.try_get("usage_limit")?;
  let expired=!expires.is_empty()&&chrono::DateTime::parse_from_rfc3339(&expires).map(|d|d<=Utc::now()).unwrap_or(true);
- if percent<1||percent>90||expired||(limit>0&&used>=limit){return Err(AppError::NotFound("كود الخصم غير صحيح أو منتهي الصلاحية أو بلغ حد الاستخدام."));}
+ if !(1..=90).contains(&percent)||expired||(limit>0&&used>=limit){return Err(AppError::NotFound("كود الخصم غير صحيح أو منتهي الصلاحية أو بلغ حد الاستخدام."));}
  Ok(Json(ValidateResponse{code:row.try_get("code")?,percent}))
 }
