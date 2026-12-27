@@ -1130,6 +1130,10 @@ async fn checkout_replay_does_not_create_a_second_order_or_decrement_stock_twice
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0003_notification_outbox.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let request_body = serde_json::json!({
         "idempotencyKey": "checkout-retry-key-00001",
@@ -1207,4 +1211,11 @@ async fn checkout_replay_does_not_create_a_second_order_or_decrement_stock_twice
         .unwrap();
     assert_eq!(stock, 3);
     assert_eq!(orders, 1);
+    let outbox_rows: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM order_notification_outbox WHERE order_id=1 AND status='pending'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(outbox_rows, 1);
 }
