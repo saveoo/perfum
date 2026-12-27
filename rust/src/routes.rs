@@ -26,8 +26,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin/2fa/setup", post(admin::totp_setup))
         .route("/api/admin/2fa/verify", post(admin::totp_verify))
         .route("/api/admin/{*path}", any(admin::not_found))
-        .route_layer(axum::middleware::from_fn_with_state(state.clone(), admin::guard))
-        .with_state(state.clone());
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), admin::guard));
 
     Router::new()
         .route("/api/health", get(health))

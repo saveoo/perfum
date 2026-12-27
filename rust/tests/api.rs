@@ -323,3 +323,30 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
     let json = json_body(response).await;
     assert!(json["user"].is_null());
 }
+
+
+#[tokio::test]
+async fn admin_api_requires_a_valid_bearer_session_and_fails_closed_for_unknown_routes() {
+    let pool = test_pool().await;
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/me")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 401);
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/not-implemented")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 401);
+}

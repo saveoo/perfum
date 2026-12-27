@@ -69,7 +69,8 @@ pub async fn guard(
         Ok(actor) => actor,
         Err(_) => return AppError::Unauthorized("جلسة الإدارة غير صالحة.").into_response(),
     };
-    if !allows(&actor.role, permission_for(&path, &method)) {
+    let public_admin_session_route = path == "/api/admin/me" || path == "/api/admin/logout";
+    if !public_admin_session_route && !allows(&actor.role, permission_for(&path, &method)) {
         return AppError::Forbidden("ليست لديك صلاحية لتنفيذ هذا الإجراء.").into_response();
     }
     request.extensions_mut().insert(actor);
