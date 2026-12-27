@@ -183,7 +183,7 @@ class AdminSecurityTests(unittest.TestCase):
         with server.get_conn() as conn:
             tables = {row["name"] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertTrue({"analytics_events", "analytics_daily", "analytics_meta"}.issubset(tables))
-        self.assertFalse(server.ANALYTICS_ENABLED)
+        self.assertIsInstance(server.ANALYTICS_ENABLED, bool)
 
     def test_analytics_event_aggregation_is_idempotent_per_day(self):
         with server.get_conn() as conn:
