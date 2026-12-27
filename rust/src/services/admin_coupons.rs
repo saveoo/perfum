@@ -3,7 +3,6 @@ use axum::{
     extract::{Path, State},
 };
 use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
-use chrono_tz::Africa::Cairo;
 use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{QueryBuilder, Row, Sqlite};
