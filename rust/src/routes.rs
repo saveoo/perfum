@@ -13,7 +13,7 @@ use crate::{
     error::AppError,
     services::{
         admin, admin_communication, admin_coupons, admin_customers, admin_orders, admin_products,
-        analytics, auth, communication, coupons, orders, products, reports, reviews, settings,
+        analytics, auth, communication, coupons, dashboard, orders, products, reports, reviews, settings,
     },
 };
 
@@ -39,6 +39,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin/me", get(admin::me))
         .route("/api/admin/orders", get(admin_orders::list))
         .route("/api/admin/reports", get(reports::summary))
+        .route("/api/admin/summary", get(dashboard::summary))
         .route("/api/admin/analytics", get(analytics::admin_summary))
         .route(
             "/api/admin/coupons",

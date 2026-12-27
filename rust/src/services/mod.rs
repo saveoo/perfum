@@ -8,6 +8,7 @@ pub mod analytics;
 pub mod auth;
 pub mod communication;
 pub mod coupons;
+pub mod dashboard;
 pub mod orders;
 pub mod products;
 pub mod reports;
