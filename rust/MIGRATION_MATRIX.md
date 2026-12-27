@@ -98,3 +98,16 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 - All currently referenced public storefront and customer-account API paths have corresponding Rust routes.
 - Admin dashboard reads and writes map to Rust routes. Staff creation and activation controls were removed from the dashboard; the staff directory is explicitly read-only until account/privilege changes receive separate owner approval.
 - The UI remains the existing HTML/CSS/JavaScript asset set served by Rust. No frontend asset inspected in this audit contains a Python server URL or Python startup instruction.
+
+
+## Legacy SQLite schema compatibility
+
+| Legacy Python init_db behavior | Rust status |
+|---|---|
+| Required core table validation | Implemented; refuses blank/unrelated DB files |
+| Missing orders/products/coupons/messages/reviews/admin-session columns | Implemented through idempotent additive ALTER TABLE checks |
+| Analytics/admin/history auxiliary tables | Implemented with CREATE TABLE IF NOT EXISTS |
+| Legacy gift-message extraction | Implemented transactionally while preserving remaining order notes |
+| Initial order-status history backfill | Implemented once per order |
+| Expired session/auth cleanup | Rust scheduled maintenance handles expiry/retention |
+| Seed products/coupons on empty DB | Intentionally not copied; prevents accidental demo data injection |
