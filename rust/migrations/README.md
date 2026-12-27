@@ -24,3 +24,8 @@ Rehearse startup and checkout against a verified copy of the existing database b
 ## Legacy schema compatibility migration (0002)
 
 The Rust startup applies this migration after checking that the existing SQLite file contains the core storefront tables. The SQL file creates auxiliary tables only when absent. Rust then adds the legacy-compatible columns conditionally and runs the gift-message and order-history backfills inside the same transaction. Re-running startup is safe. The migration does not seed products/coupons or delete customer/order records.
+
+
+## Durable notification outbox (0003)
+
+The Rust service creates the outbox table at startup. Each new order inserts its notification row in the same SQLite transaction as the order and idempotency response. The worker records attempts, schedules bounded exponential retries, recovers stale claims after process restart, and retains sent/failed status. Delivery is at-least-once because Telegram does not provide a sendMessage idempotency key.
