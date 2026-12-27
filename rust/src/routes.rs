@@ -42,9 +42,18 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/settings", get(settings::get_public))
         .route("/api/orders/track", get(orders::track))
         .route("/api/orders", axum::routing::post(orders::create))
-        .route("/api/analytics/event", axum::routing::post(analytics::event))
-        .route("/api/products/{id}/reviews", get(reviews::list).post(reviews::create))
-        .route("/api/coupons/validate", axum::routing::post(coupons::validate))
+        .route(
+            "/api/analytics/event",
+            axum::routing::post(analytics::event),
+        )
+        .route(
+            "/api/products/{id}/reviews",
+            get(reviews::list).post(reviews::create),
+        )
+        .route(
+            "/api/coupons/validate",
+            axum::routing::post(coupons::validate),
+        )
         .route("/api/contact", axum::routing::post(communication::contact))
         .route(
             "/api/newsletter",
