@@ -960,7 +960,6 @@ async fn reports_reject_invalid_or_excessive_date_ranges() {
     assert_eq!(response.status(), 400);
 }
 
-
 #[tokio::test]
 async fn dashboard_summary_returns_store_metrics_and_recent_activity() {
     let pool = test_pool().await;

@@ -13,7 +13,8 @@ use crate::{
     error::AppError,
     services::{
         admin, admin_communication, admin_coupons, admin_customers, admin_orders, admin_products,
-        analytics, auth, communication, coupons, dashboard, orders, products, reports, reviews, settings,
+        analytics, auth, communication, coupons, dashboard, orders, products, reports, reviews,
+        settings,
     },
 };
 
