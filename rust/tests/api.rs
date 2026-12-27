@@ -1371,7 +1371,12 @@ async fn readiness_fails_when_sqlite_pool_is_unavailable() {
 #[tokio::test]
 async fn rust_server_serves_all_primary_storefront_and_admin_pages() {
     let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../saja-perfumes");
-    let app = routes::router(AppState { db: test_pool().await }, &static_dir);
+    let app = routes::router(
+        AppState {
+            db: test_pool().await,
+        },
+        &static_dir,
+    );
 
     for page in [
         "/",
@@ -1396,12 +1401,7 @@ async fn rust_server_serves_all_primary_storefront_and_admin_pages() {
     ] {
         let response = app
             .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(page)
-                    .body(Body::empty())
-                    .unwrap(),
-            )
+            .oneshot(Request::builder().uri(page).body(Body::empty()).unwrap())
             .await
             .unwrap();
 
