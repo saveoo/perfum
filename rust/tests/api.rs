@@ -219,7 +219,6 @@ async fn contact_and_newsletter_endpoints_store_valid_submissions() {
     assert_eq!(subscribers, 1);
 }
 
-
 #[tokio::test]
 async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
     let pool = test_pool().await;
