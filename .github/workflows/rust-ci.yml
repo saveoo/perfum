@@ -129,7 +129,7 @@ jobs:
           container_name="saja-rust-smoke-${GITHUB_RUN_ID}"
           cleanup() {
             docker rm -f "$container_name" >/dev/null 2>&1 || true
-            rm -rf "$fixture_dir"
+            sudo rm -rf "$fixture_dir"
           }
           trap cleanup EXIT
           SAJA_E2E_DB_PATH="$fixture_dir/saja.db" SAJA_E2E_FIXTURE_ONLY=1 bash rust/e2e/start-server.sh
