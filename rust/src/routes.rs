@@ -1,22 +1,36 @@
 use std::path::Path;
 
-use axum::{Json, Router, extract::State, routing::{any, get, post}};
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{any, get, post},
+};
 use serde::Serialize;
 use sqlx::SqlitePool;
 use tower_http::{services::ServeDir, trace::TraceLayer};
 
 use crate::{
     error::AppError,
-    services::{admin, analytics, auth, communication, coupons, orders, products, reviews, settings},
+    services::{
+        admin, analytics, auth, communication, coupons, orders, products, reviews, settings,
+    },
 };
 
 #[derive(Clone)]
-pub struct AppState { pub db: SqlitePool }
+pub struct AppState {
+    pub db: SqlitePool,
+}
 
 #[derive(Serialize)]
-struct HealthResponse { status: &'static str, service: &'static str }
+struct HealthResponse {
+    status: &'static str,
+    service: &'static str,
+}
 #[derive(Serialize)]
-struct ReadyResponse { status: &'static str, database: &'static str }
+struct ReadyResponse {
+    status: &'static str,
+    database: &'static str,
+}
 
 pub fn router(state: AppState, static_dir: &Path) -> Router {
     let protected_admin = Router::new()
@@ -26,7 +40,10 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin/2fa/setup", post(admin::totp_setup))
         .route("/api/admin/2fa/verify", post(admin::totp_verify))
         .route("/api/admin/{*path}", any(admin::not_found))
-        .route_layer(axum::middleware::from_fn_with_state(state.clone(), admin::guard));
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            admin::guard,
+        ));
 
     Router::new()
         .route("/api/health", get(health))
@@ -43,7 +60,10 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/orders/track", get(orders::track))
         .route("/api/orders", post(orders::create))
         .route("/api/analytics/event", post(analytics::event))
-        .route("/api/products/{id}/reviews", get(reviews::list).post(reviews::create))
+        .route(
+            "/api/products/{id}/reviews",
+            get(reviews::list).post(reviews::create),
+        )
         .route("/api/coupons/validate", post(coupons::validate))
         .route("/api/contact", post(communication::contact))
         .route("/api/newsletter", post(communication::newsletter))
@@ -56,9 +76,15 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
 }
 
 async fn health() -> Json<HealthResponse> {
-    Json(HealthResponse { status: "ok", service: "saja-perfumes-rust" })
+    Json(HealthResponse {
+        status: "ok",
+        service: "saja-perfumes-rust",
+    })
 }
 async fn ready(State(state): State<AppState>) -> Result<Json<ReadyResponse>, AppError> {
     sqlx::query("SELECT 1").execute(&state.db).await?;
-    Ok(Json(ReadyResponse { status: "ready", database: "connected" }))
+    Ok(Json(ReadyResponse {
+        status: "ready",
+        database: "connected",
+    }))
 }

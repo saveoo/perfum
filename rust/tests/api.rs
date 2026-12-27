@@ -324,7 +324,6 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
     assert!(json["user"].is_null());
 }
 
-
 #[tokio::test]
 async fn admin_api_requires_a_valid_bearer_session_and_fails_closed_for_unknown_routes() {
     let pool = test_pool().await;
