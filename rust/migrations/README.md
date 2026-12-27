@@ -18,10 +18,7 @@ Before adding migrations:
 
 The Rust service applies `0001_order_idempotency.sql` automatically after verifying that the configured SQLite database file already exists. This migration is additive and idempotent: it creates a separate idempotency ledger and does not alter or delete legacy customer, product, or order records.
 
-Run against a verified backup first, inspect the resulting schema, and rehearse rollback by
-restoring the pre-migration backup. Do not deploy the new checkout handler until this migration
-has been applied successfully. The ledger must be retained while any order retry key may be
-replayed; do not truncate it as routine cleanup.
+Rehearse startup and checkout against a verified copy of the existing database before cutover. The ledger is applied automatically by Rust startup and must be retained while any order retry key may be replayed; do not truncate it as routine cleanup. Roll back the application binary without overwriting post-cutover orders with an older snapshot.
 
 
 ## Legacy schema compatibility migration (0002)
