@@ -1367,3 +1367,45 @@ async fn readiness_fails_when_sqlite_pool_is_unavailable() {
 
     assert_eq!(response.status(), 500);
 }
+
+#[tokio::test]
+async fn rust_server_serves_all_primary_storefront_and_admin_pages() {
+    let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../saja-perfumes");
+    let app = routes::router(AppState { db: test_pool().await }, &static_dir);
+
+    for page in [
+        "/",
+        "/index.html",
+        "/shop.html",
+        "/product.html",
+        "/checkout.html",
+        "/account.html",
+        "/track.html",
+        "/admin.html",
+        "/contact.html",
+        "/privacy.html",
+        "/shipping.html",
+        "/terms.html",
+        "/about.html",
+        "/styles.css",
+        "/app.js",
+        "/storefront-v2.js",
+        "/account-nav.js",
+        "/analytics.js",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(page)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), 200, "static asset did not load: {page}");
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(!body.is_empty(), "static asset is empty: {page}");
+    }
+}
