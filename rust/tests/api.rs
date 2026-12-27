@@ -40,6 +40,13 @@ async fn health_endpoint_is_available() {
         .unwrap();
 
     assert_eq!(response.status(), 200);
+    let request_id = response
+        .headers()
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .expect("request ID response header");
+    assert_eq!(request_id.len(), 32);
+    assert!(request_id.chars().all(|character| character.is_ascii_hexdigit()));
     let json = json_body(response).await;
     assert_eq!(json["status"], "ok");
 }
