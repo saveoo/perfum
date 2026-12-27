@@ -375,3 +375,48 @@ async fn admin_customer_endpoints_require_authentication() {
         .unwrap();
     assert_eq!(response.status(), 401);
 }
+
+
+#[tokio::test]
+async fn admin_customer_search_groups_orders_and_excludes_cancelled_spend() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE admin_sessions (
+            token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
+        )",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY, customer_name TEXT NOT NULL, phone TEXT NOT NULL,
+            total INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+        )",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role)
+         VALUES('test-admin-token','2026-01-01','2099-01-01','اختبار','orders')",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO orders(id,customer_name,phone,total,status,created_at) VALUES
+         (1,'عميل الجيزة','01012345678',500,'delivered','2026-12-20'),
+         (2,'عميل الجيزة','01012345678',200,'cancelled','2026-12-21'),
+         (3,'عميل آخر','01112345678',300,'new','2026-12-22')",
+    ).execute(&pool).await.unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/customers?q=الجيزة&page=1&limit=10")
+                .header("authorization", "Bearer test-admin-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await.unwrap();
+
+    assert_eq!(response.status(), 200);
+    let json = json_body(response).await;
+    assert_eq!(json["total"], 1);
+    assert_eq!(json["customers"][0]["phone"], "01012345678");
+    assert_eq!(json["customers"][0]["ordersCount"], 2);
+    assert_eq!(json["customers"][0]["totalSpent"], 500);
+}
