@@ -1,0 +1,18 @@
+# Local secrets and runtime configuration
+.env
+.env.*
+!.env.example
+
+# SQLite runtime data and backup artifacts (existing tracked files are not removed)
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite.meta
+saja-perfumes/saja.db*
+/backups/
+/secure-backups/
+
+# Playwright browser test artifacts
+/rust/e2e/node_modules/
+/rust/e2e/test-results/
+/rust/e2e/playwright-report/
