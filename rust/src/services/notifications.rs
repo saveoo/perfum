@@ -85,7 +85,7 @@ pub async fn notify_new_order(
                 tracing::warn!(status = %response.status(), attempt = attempt + 1, "Telegram order alert was rejected");
             }
             Err(error) => {
-                tracing::warn!(%error, attempt = attempt + 1, "Telegram order alert delivery failed");
+                tracing::warn!(attempt = attempt + 1, "Telegram order alert delivery failed");
             }
         }
         if attempt < 2 {
