@@ -46,6 +46,26 @@ test("storefront and checkout use the synthetic Rust backend", async ({ page }) 
   expect(replay.status()).toBe(200);
   expect((await replay.json()).orderId).toBe(firstBody.orderId);
 
+  const replayWithChangedPayload = await page.request.post("/api/orders", {
+    data: { ...orderInput, notes: "changed payload must not replay" }
+  });
+  expect(replayWithChangedPayload.status()).toBe(409);
+
+  const invalidCoupon = await page.request.post("/api/coupons/validate", {
+    data: { code: "NOT-A-REAL-COUPON" }
+  });
+  expect(invalidCoupon.ok()).toBeFalsy();
+
+  const oversell = await page.request.post("/api/orders", {
+    data: {
+      ...orderInput,
+      idempotencyKey: "playwright-e2e-oversell-0002",
+      couponCode: "",
+      items: [{ id: "test-oud", size: "50", qty: 5 }]
+    }
+  });
+  expect(oversell.status()).toBe(400);
+
   const catalog = await page.request.get("/api/products/test-oud");
   expect(catalog.ok()).toBeTruthy();
   expect((await catalog.json()).product.stock).toBe(4);
