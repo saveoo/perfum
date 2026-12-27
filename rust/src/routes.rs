@@ -12,7 +12,7 @@ use tower_http::{services::ServeDir, trace::TraceLayer};
 use crate::{
     error::AppError,
     services::{
-        admin, admin_communication, admin_coupons, admin_customers, admin_orders, admin_products,
+        admin, admin_communication, admin_coupons, admin_customers, admin_legacy, admin_orders, admin_products,
         analytics, auth, communication, coupons, dashboard, orders, products, reports, reviews,
         settings,
     },
@@ -39,6 +39,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin", any(admin::not_found))
         .route("/api/admin/me", get(admin::me))
         .route("/api/admin/orders", get(admin_orders::list))
+        .route("/api/admin/orders/alerts", get(admin_legacy::order_alerts))
         .route("/api/admin/reports", get(reports::summary))
         .route("/api/admin/summary", get(dashboard::summary))
         .route("/api/admin/analytics", get(analytics::admin_summary))
@@ -51,6 +52,11 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
             axum::routing::patch(admin_coupons::update).delete(admin_coupons::delete),
         )
         .route("/api/admin/orders/export", get(admin_orders::export))
+        .route("/api/admin/auth-events", get(admin_legacy::auth_events))
+        .route("/api/admin/audit-log", get(admin_legacy::audit_log))
+        .route("/api/admin/reviews", get(admin_legacy::reviews))
+        .route("/api/admin/reviews/{id}", axum::routing::delete(admin_legacy::delete_review))
+        .route("/api/admin/settings", axum::routing::patch(admin_legacy::update_settings))
         .route("/api/admin/messages", get(admin_communication::messages))
         .route(
             "/api/admin/messages/{id}",
