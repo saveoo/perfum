@@ -10,14 +10,14 @@ This inventory was built from the legacy Python handlers, JavaScript API calls, 
 |---|---|---|
 | Home | `index.html` | Served as a static asset by Axum |
 | Catalog | `shop.html` | Served; product API in Rust |
-| Product detail | `product.html` | Served; product/review APIs in Rust; dynamic Python SEO rendering is not yet replaced |
+| Product detail | `product.html` | Served; product/review APIs and product-specific SEO metadata/JSON-LD in Rust |
 | Cart and checkout | `checkout.html` | Static UI; Rust order creation and coupon validation |
 | Customer account | `account.html`, `account-nav.js` | Static UI; Rust login/session/orders/security-event APIs |
 | Order tracking | `track.html` | Static UI; Rust tracking API |
 | Quiz | `quiz.html` | Static UI; confirm any server-side/persistent quiz behavior before cutover |
 | Contact | `contact.html` | Static UI; Rust message API |
 | Brand/content | `about.html`, `shipping.html`, `privacy.html`, `terms.html` | Served as static assets |
-| Admin | `admin.html` | Static UI; only wired Rust admin APIs are migrated |
+| Admin | `admin.html` | Static UI; all currently referenced admin API calls have Rust route coverage; employee mutations remain gated |
 | Shared presentation | `styles.css`, `app.js`, `storefront-v2.js`, `analytics.js` | Static assets served by Axum; JavaScript remains JavaScript, not Rust/Leptos |
 
 ## Legacy server capabilities discovered
@@ -83,3 +83,12 @@ The GitHub Actions Rust quality gate completed successfully on 2026-12-27: rustf
 
 
 - Legacy SQLite compatibility: Rust startup now verifies required core tables, applies idempotency and legacy-compatibility migrations, adds the columns previously ensured by Python, creates auxiliary audit/analytics/history tables and indexes, and performs the legacy gift-message/history backfills transactionally. It refuses an empty or unrelated SQLite file and never seeds demo products.
+
+
+## Synthetic legacy migration verification
+
+Rust integration tests now create a synthetic database matching the legacy Python schema shape, run `db::apply_migrations`, and assert that existing product stock, coupons, order status, notes, and records remain intact. They also verify that legacy gift-message extraction preserves the remaining notes and that running migrations twice does not duplicate order history. These tests do not open or modify the repository's real SQLite file.
+
+## Current CI scope
+
+The Rust workflow verifies formatting, Clippy, unit/integration tests, release build, Docker build, and absence of Python/database artifacts in the runtime image. It does not yet run a browser automation journey. Browser E2E, concurrent multi-request stress on a file-backed SQLite database, actual Altare environment validation, notification delivery, and backup/restore rehearsal remain cutover blockers.
