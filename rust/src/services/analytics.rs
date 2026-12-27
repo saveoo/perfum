@@ -1,6 +1,6 @@
 use crate::{error::AppError, routes::AppState};
 use axum::{Json, extract::State, http::HeaderMap};
-use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, TimeZone, Utc};
 use chrono_tz::Africa::Cairo;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -116,7 +116,8 @@ pub async fn admin_summary(State(state): State<AppState>) -> Result<Json<Analyti
     let online_cutoff =
         (Utc::now() - Duration::seconds(90)).to_rfc3339_opts(SecondsFormat::Secs, false);
     let online:i64=sqlx::query_scalar("SELECT COUNT(DISTINCT visitor_hash) FROM analytics_events WHERE event_type='heartbeat' AND created_at>=?").bind(online_cutoff).fetch_one(&state.db).await?;
-    let from = (Utc::now().with_timezone(&Cairo).date_naive() - Duration::days(29)).to_string();
+    let from_day = Utc::now().with_timezone(&Cairo).date_naive() - Duration::days(29);
+    let from = from_day.to_string();
     let stored = sqlx::query(
         "SELECT cairo_date,page_views,browsers FROM analytics_daily WHERE cairo_date>=?",
     )
@@ -135,10 +136,7 @@ pub async fn admin_summary(State(state): State<AppState>) -> Result<Json<Analyti
             },
         );
     }
-    let cutoff = DateTime::parse_from_rfc3339(&format!("{from}T00:00:00+03:00"))
-        .unwrap_or_else(|_| Utc::now().into())
-        .with_timezone(&Utc)
-        .to_rfc3339();
+    let cutoff = cairo_midnight_utc(from_day).to_rfc3339();
     let recent = sqlx::query(
         "SELECT visitor_hash,event_type,created_at FROM analytics_events WHERE created_at>=?",
     )
@@ -177,13 +175,18 @@ pub async fn admin_summary(State(state): State<AppState>) -> Result<Json<Analyti
         daily: days.into_values().collect(),
     }))
 }
+fn cairo_midnight_utc(day: chrono::NaiveDate) -> DateTime<Utc> {
+    let local_midnight = day.and_hms_opt(0, 0, 0).expect("valid local midnight");
+    Cairo.from_local_datetime(&local_midnight)
+        .earliest()
+        .map(|local| local.with_timezone(&Utc))
+        .unwrap_or_else(|| Utc.from_utc_datetime(&local_midnight))
+}
+
 async fn cleanup(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
     let today = Utc::now().with_timezone(&Cairo).date_naive();
     let cutoff_day = today - Duration::days(90);
-    let cutoff = DateTime::parse_from_rfc3339(&format!("{}T00:00:00+03:00", cutoff_day))
-        .unwrap_or_else(|_| Utc::now().into())
-        .with_timezone(&Utc)
-        .to_rfc3339();
+    let cutoff = cairo_midnight_utc(cutoff_day).to_rfc3339();
 
     // Acquire SQLite's single-writer reservation before reading expired rows.
     // Otherwise two concurrent cleanups could both aggregate the same events.
