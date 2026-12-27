@@ -2,7 +2,7 @@ use axum::{
     Extension, Json,
     extract::{Query, State},
 };
-use chrono::{Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Africa::Cairo;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -96,7 +96,7 @@ pub async fn summary(
         let naive = NaiveDateTime::parse_from_str(&created, "%Y-%m-%d %H:%M:%S")
             .or_else(|_| NaiveDateTime::parse_from_str(&created, "%Y-%m-%dT%H:%M:%S"));
         let day = parsed
-            .or_else(|| naive.map(|value| value.date()))
+            .or_else(|| naive.ok().map(|value| value.date()))
             .unwrap_or(from)
             .to_string();
         if let Some(entry) = daily.get_mut(&day) {
