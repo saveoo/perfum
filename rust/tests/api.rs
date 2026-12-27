@@ -1350,7 +1350,6 @@ async fn concurrent_file_backed_checkout_replays_one_order_and_reserves_stock_on
     let _ = tokio::fs::remove_file(path).await;
 }
 
-
 #[tokio::test]
 async fn readiness_fails_when_sqlite_pool_is_unavailable() {
     let pool = test_pool().await;
