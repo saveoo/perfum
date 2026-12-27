@@ -40,7 +40,7 @@ Admin roles are checked server-side. Unknown roles receive no permissions. All p
 
 ## Cutover gates
 
-- [ ] Complete admin business APIs (staff management and secure image upload remain pending; orders, customers, reports, catalog, coupons, messages, reviews, newsletter, and settings have Rust routes).
+- [ ] Complete admin business APIs (orders, customers, reports, catalog, coupons, messages, reviews, newsletter, settings, staff read-only listing, and image upload have Rust routes; staff mutations remain intentionally gated pending explicit owner approval; image upload still needs a full browser/storage integration test).
 - [ ] Add exhaustive login-throttling and contract tests for owner/staff/TOTP/role permissions.
 - [ ] Test schema compatibility against synthetic legacy schema fixtures.
 - [ ] Verify backup and rehearse migration without production data.
@@ -53,7 +53,7 @@ Admin roles are checked server-side. Unknown roles receive no permissions. All p
 - The legacy static HTML/CSS/JavaScript remains the storefront and admin UI asset layer. Rust serves these files; this is not a Leptos/SSR migration.
 - Newly wired compatibility handlers cover order alerts, auth-event history, audit-log reads, review moderation, and allow-listed store-settings updates. Review deletion and settings writes are audited.
 - Staff account creation, role changes, activation, and password resets are intentionally not migrated in this pass because they alter employee identities and privileges; obtain explicit owner approval before implementing them.
-- Image upload is still pending. Do not enable the corresponding admin UI action until the Rust upload path validates image signatures, size, storage path, and static serving.
+- Image upload is implemented using the legacy `dataUrl` contract, 5 MiB cap, JPEG/PNG/WebP signature matching, generated filenames, canonicalized storage path, and audit event. Its decoder has synthetic unit tests; verify full file persistence and public static serving in staging before production cutover.
 - No production database was read or migrated. Compatibility must be tested against synthetic fixtures before any data migration or production cutover.
 - A SQLite file is present in the repository tree. Its contents were deliberately not fetched or inspected. Remove it from version control only through a separately reviewed data-handling change after confirming the canonical production database and backup strategy; never delete the live database as part of this source migration.
 
@@ -76,7 +76,7 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 ## Notification and upload status
 
 - New-order Telegram alerts are sent asynchronously after order commit, using the legacy environment variable names. They retry a bounded number of times and never log the bot token. Delivery is best-effort only; a durable outbox and restart recovery remain pending.
-- Product image upload is implemented through the legacy `dataUrl` JSON contract. The endpoint is protected by the catalog-write permission and the body limit is 8 MB.
+- Product image upload is implemented through the legacy `dataUrl` JSON contract. The endpoint is protected by the catalog-write permission, the body limit is 8 MB, and decoded image bytes are capped at 5 MiB with MIME/signature matching. End-to-end storage and static retrieval still need staging verification.
 - Staff listing is implemented for owners only. Employee account creation/update remains gated pending explicit owner approval.
 - Analytics cleanup uses the actual Africa/Cairo timezone rules for seasonal cutoffs.
 
@@ -90,3 +90,11 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | Transactional ledger | Implemented in Rust; order, stock changes, status history, and replay response commit atomically |
 | SQLite schema migration | Added as `rust/migrations/0001_order_idempotency.sql`; manual application required |
 | Production rollout | Not performed; startup applies it automatically; rehearse startup and checkout against a protected backup before cutover |
+
+
+## Frontend/API contract audit (2026-12-27)
+
+- Reviewed all storefront/account/checkout/tracking/contact/analytics JavaScript and the admin dashboard API references against the Axum route table.
+- All currently referenced public storefront and customer-account API paths have corresponding Rust routes.
+- Admin dashboard reads and writes map to Rust routes. Staff creation and activation controls were removed from the dashboard; the staff directory is explicitly read-only until account/privilege changes receive separate owner approval.
+- The UI remains the existing HTML/CSS/JavaScript asset set served by Rust. No frontend asset inspected in this audit contains a Python server URL or Python startup instruction.
