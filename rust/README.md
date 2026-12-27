@@ -50,6 +50,25 @@ Axum يتصل بقاعدة SQLite الحالية، وينفذ واجهات ال�
 - فحص قاعدة البيانات: http://localhost:8000/api/ready
 - كتالوج عام: http://localhost:8000/api/storefront/products
 
+## النسخ الاحتياطي والاستعادة (SQLite)
+
+يوجد سكربت تشغيلي مستقل لا يعتمد على Python:
+
+- إنشاء نسخة متسقة باستخدام SQLite Online Backup API عبر أمر `.backup`، بما يتعامل مع WAL دون نسخ ملف قاعدة البيانات الخام أثناء الكتابة.
+- التحقق من `PRAGMA integrity_check` قبل اعتماد النسخة وبعد الاستعادة.
+- تخزين النسخ في مجلد خارج شجرة Git، مع صلاحيات مقيدة وملف بيانات وصفية للحجم والتوقيت.
+- الاحتفاظ الافتراضي بآخر 14 نسخة.
+- الاستعادة إلى مسار جديد فقط؛ يرفض السكربت الكتابة فوق قاعدة موجودة.
+
+مثال (نفّذه على قاعدة اختبار أو نسخة محمية مصرح بها فقط):
+
+```sh
+bash rust/scripts/sqlite-backup.sh backup /path/to/saja.db /mnt/secure-backups 14
+bash rust/scripts/sqlite-backup.sh restore /mnt/secure-backups/saja-YYYYMMDDTHHMMSSZ.sqlite /mnt/restore-test/saja.db
+```
+
+اختبار اصطناعي آلي: `bash rust/scripts/test-sqlite-backup.sh`. يجب تشغيله في CI قبل اعتبار آلية النسخ مختبرة. لا تستخدم مجلد المستودع أو صورة Docker لحفظ النسخ، ولا تختبر الاستعادة على قاعدة الإنتاج.
+
 ## أمان البيانات
 
 - لا تقرأ قاعدة الإنتاج أو تنسخها إلى Git أثناء التطوير.
