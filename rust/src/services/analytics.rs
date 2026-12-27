@@ -287,7 +287,7 @@ pub async fn run_maintenance(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error>
 
 #[cfg(test)]
 mod maintenance_tests {
-    use super::{cleanup, run_maintenance};
+    use super::cleanup;
     use chrono::{Duration, Utc};
     use sqlx::sqlite::SqlitePoolOptions;
 
@@ -351,7 +351,7 @@ mod maintenance_tests {
 
 #[cfg(test)]
 mod session_retention_tests {
-    use super::run_maintenance;
+    use super::super::run_maintenance;
     use chrono::{Duration, Utc};
     use sqlx::sqlite::SqlitePoolOptions;
 
