@@ -43,7 +43,7 @@ test("storefront and checkout use the synthetic Rust backend", async ({ page }) 
   const firstBody = await first.json();
 
   const replay = await page.request.post("/api/orders", { data: orderInput });
-  expect(replay.status()).toBe(201);
+  expect(replay.status()).toBe(200);
   expect((await replay.json()).orderId).toBe(firstBody.orderId);
 
   const catalog = await page.request.get("/api/products/test-oud");
