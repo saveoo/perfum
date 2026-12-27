@@ -39,6 +39,11 @@ CREATE TABLE orders (
   shipping_fee INTEGER NOT NULL, total INTEGER NOT NULL, status TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE coupons (
+  code TEXT PRIMARY KEY, percent INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL DEFAULT '', usage_limit INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 INSERT INTO products
 (id,name,category,family,badge,image,short_notes,description,top_notes,heart_notes,base_notes,
  longevity,sillage,price_50,price_100,stock,featured,created_at,archived)
