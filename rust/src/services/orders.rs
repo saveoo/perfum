@@ -31,8 +31,20 @@ pub struct CreateOrderInput {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct CartItem {
     id: String,
+    #[serde(deserialize_with = "deserialize_size")]
     size: String,
     qty: i64,
+}
+
+fn deserialize_size<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(size) => Ok(size),
+        serde_json::Value::Number(size) => Ok(size.to_string()),
+        _ => Err(serde::de::Error::custom("حجم العبوة غير صالح.")),
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
