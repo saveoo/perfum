@@ -199,6 +199,49 @@ fn render_product_seo(
     html
 }
 
+
+/// Generate a sitemap from the live, non-archived catalog instead of the
+/// stale hand-maintained product list in the static XML file.
+pub async fn sitemap(
+    State(state): State<AppState>,
+) -> Result<([(axum::http::header::HeaderName, &'static str); 1], String), AppError> {
+    let rows = sqlx::query("SELECT * FROM products ORDER BY id ASC")
+        .fetch_all(&state.db)
+        .await?;
+    let today = chrono::Utc::now().date_naive().to_string();
+    let mut xml = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#);
+    let static_pages = [
+        ("", "weekly", "1.0"),
+        ("shop.html", "monthly", "0.6"),
+        ("about.html", "monthly", "0.6"),
+        ("shipping.html", "monthly", "0.6"),
+        ("contact.html", "monthly", "0.6"),
+        ("privacy.html", "monthly", "0.3"),
+        ("terms.html", "monthly", "0.3"),
+        ("quiz.html", "monthly", "0.5"),
+    ];
+    for (path, frequency, priority) in static_pages {
+        xml.push_str(&format!(
+            "<url><loc>https://perfum.go.altare.global/{path}</loc><lastmod>{today}</lastmod><changefreq>{frequency}</changefreq><priority>{priority}</priority></url>"
+        ));
+    }
+    for row in rows {
+        if row.try_get::<i64, _>("archived").unwrap_or(0) != 0 {
+            continue;
+        }
+        let id: String = row.try_get("id")?;
+        if id.is_empty() || id.len() > 120 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+            continue;
+        }
+        xml.push_str(&format!(
+            "<url><loc>https://perfum.go.altare.global/product.html?id={}</loc><lastmod>{today}</lastmod><changefreq>monthly</changefreq><priority>0.8</priority></url>",
+            url_component(&id)
+        ));
+    }
+    xml.push_str("</urlset>");
+    Ok(([(axum::http::header::CONTENT_TYPE, "application/xml; charset=utf-8")], xml))
+}
+
 pub async fn list_public(
     State(state): State<AppState>,
     Query(query): Query<ProductQuery>,
