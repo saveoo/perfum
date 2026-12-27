@@ -36,8 +36,8 @@ pub async fn notify_new_order(
     total: i64,
     items: Vec<Value>,
 ) {
-    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default();
-    let chat_id = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default();
+    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default().trim().to_owned();
+    let chat_id = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default().trim().to_owned();
     if token.trim().is_empty() || chat_id.trim().is_empty() {
         return;
     }
