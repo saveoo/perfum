@@ -8,6 +8,9 @@ use serde::Serialize;
 #[derive(Debug)]
 pub enum AppError {
     BadRequest(&'static str),
+    Unauthorized(&'static str),
+    TooManyRequests(&'static str),
+    Conflict(&'static str),
     NotFound(&'static str),
     Database(sqlx::Error),
 }
@@ -21,6 +24,9 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
+            Self::Unauthorized(message) => (StatusCode::UNAUTHORIZED, message),
+            Self::TooManyRequests(message) => (StatusCode::TOO_MANY_REQUESTS, message),
+            Self::Conflict(message) => (StatusCode::CONFLICT, message),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message),
             Self::Database(error) => {
                 tracing::error!(%error, "database request failed");

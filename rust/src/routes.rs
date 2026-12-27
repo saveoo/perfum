@@ -7,7 +7,7 @@ use tower_http::{services::ServeDir, trace::TraceLayer};
 
 use crate::{
     error::AppError,
-    services::{communication, orders, products, settings},
+    services::{auth, communication, orders, products, settings},
 };
 
 #[derive(Clone)]
@@ -31,6 +31,12 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/ready", get(ready))
+        .route("/api/auth/me", get(auth::me))
+        .route("/api/account/orders", get(auth::account_orders))
+        .route("/api/account/security-events", get(auth::security_events))
+        .route("/api/auth/register", axum::routing::post(auth::register))
+        .route("/api/auth/login", axum::routing::post(auth::login))
+        .route("/api/auth/logout", axum::routing::post(auth::logout))
         // Keep the existing public API paths and response contract.
         .route("/api/products", get(products::list_public))
         .route("/api/settings", get(settings::get_public))
