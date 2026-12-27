@@ -1,3 +1,4 @@
+# Run the complete quality gate on every Rust migration change.
 name: Rust migration checks
 
 on:
