@@ -154,7 +154,15 @@ async fn process_outbox_with_endpoint(
         total,
         items: &items,
     };
-    let sent = send_order_alert(api_base, token, chat_id, &alert, request_timeout, retry_delay).await;
+    let sent = send_order_alert(
+        api_base,
+        token,
+        chat_id,
+        &alert,
+        request_timeout,
+        retry_delay,
+    )
+    .await;
 
     let finished_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
     if sent {
@@ -222,10 +230,7 @@ async fn send_order_alert(
         tracing::error!("Telegram notification configuration is invalid");
         return false;
     }
-    let client = match reqwest::Client::builder()
-        .timeout(request_timeout)
-        .build()
-    {
+    let client = match reqwest::Client::builder().timeout(request_timeout).build() {
         Ok(client) => client,
         Err(error) => {
             tracing::error!(%error, "could not initialize Telegram HTTP client");
@@ -354,10 +359,7 @@ mod tests {
         (status, Json(json!({"ok": status.is_success()})))
     }
 
-    async fn mock_server(
-        statuses: Vec<StatusCode>,
-        delay: Duration,
-    ) -> (String, MockTelegram) {
+    async fn mock_server(statuses: Vec<StatusCode>, delay: Duration) -> (String, MockTelegram) {
         let mock = MockTelegram {
             statuses: Arc::new(Mutex::new(statuses.into())),
             requests: Arc::new(AtomicUsize::new(0)),
@@ -504,8 +506,7 @@ mod tests {
 
     #[tokio::test]
     async fn timeouts_are_retried_and_leave_the_outbox_recoverable() {
-        let (base, mock) =
-            mock_server(vec![StatusCode::OK; 3], Duration::from_millis(150)).await;
+        let (base, mock) = mock_server(vec![StatusCode::OK; 3], Duration::from_millis(150)).await;
         let pool = outbox_fixture("pending", 0, "").await;
         process_outbox_with_endpoint(
             &pool,
