@@ -1549,7 +1549,6 @@ async fn dynamic_product_page_renders_database_metadata_and_structured_data() {
     assert!(html.contains("https://schema.org/InStock"));
 }
 
-
 #[tokio::test]
 async fn admin_role_guard_denies_owner_only_and_out_of_scope_routes() {
     let pool = test_pool().await;
