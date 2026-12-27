@@ -86,7 +86,8 @@ pub async fn seo_product_page(
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("../saja-perfumes"))
         .join("product.html");
-    let document = std::fs::read_to_string(document_path)
+    let document = tokio::fs::read_to_string(document_path)
+        .await
         .map_err(|_| AppError::Internal("تعذّر تحميل صفحة المنتج."))?;
     let rendered = render_product_seo(
         &document,
