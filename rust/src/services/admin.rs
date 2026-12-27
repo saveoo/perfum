@@ -223,7 +223,7 @@ pub async fn totp_setup(
     sqlx::query(
         "INSERT INTO admin_totp_settings(id,secret,enabled,updated_at) VALUES(1,?,0,?)          ON CONFLICT(id) DO UPDATE SET secret=excluded.secret,enabled=0,updated_at=excluded.updated_at",
     ).bind(&secret).bind(now()).execute(&state.db).await?;
-    audit(&state.db, actor, "owner_totp_setup_started", "").await?;
+    audit(&state.db, &actor, "owner_totp_setup_started", "").await?;
     let uri = format!(
         "otpauth://totp/Saja%20Perfumes:owner?secret={secret}&issuer=Saja%20Perfumes&algorithm=SHA1&digits=6&period=30"
     );
@@ -251,7 +251,7 @@ pub async fn totp_verify(
         .bind(now())
         .execute(&state.db)
         .await?;
-    audit(&state.db, actor, "owner_totp_enabled", "").await?;
+    audit(&state.db, &actor, "owner_totp_enabled", "").await?;
     Ok(Json(serde_json::json!({"ok":true,"enabled":true})))
 }
 
