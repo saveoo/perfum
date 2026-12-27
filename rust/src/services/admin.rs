@@ -273,10 +273,8 @@ pub async fn not_found() -> Response {
         .into_response()
 }
 
-
 async fn admin_login_rate_limited(pool: &sqlx::SqlitePool, ip: &str) -> Result<bool, sqlx::Error> {
-    let cutoff = (Utc::now() - Duration::minutes(5))
-        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let cutoff = (Utc::now() - Duration::minutes(5)).to_rfc3339_opts(SecondsFormat::Secs, false);
     let failures: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM auth_events
          WHERE event_type='admin_login_failed' AND ip_address=? AND created_at>=?",
@@ -288,10 +286,7 @@ async fn admin_login_rate_limited(pool: &sqlx::SqlitePool, ip: &str) -> Result<b
     Ok(failures >= 5)
 }
 
-async fn record_admin_login_failure(
-    pool: &sqlx::SqlitePool,
-    ip: &str,
-) -> Result<(), sqlx::Error> {
+async fn record_admin_login_failure(pool: &sqlx::SqlitePool, ip: &str) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO auth_events(user_id,event_type,ip_address,user_agent,created_at)
          VALUES(NULL,'admin_login_failed',?,'Rust admin login',?)",
