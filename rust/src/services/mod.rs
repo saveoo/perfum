@@ -7,3 +7,4 @@ pub mod orders;
 pub mod products;
 pub mod reviews;
 pub mod settings;
+pub mod admin_orders;
