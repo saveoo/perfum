@@ -10,6 +10,10 @@ Before adding migrations:
 5. Never run destructive migrations or a data copy against production without an explicit, separately confirmed operation.
 
 
+## Backup prerequisite
+
+Before applying any migration to a real legacy database, create a consistent SQLite Online Backup using `rust/scripts/sqlite-backup.sh` and store it outside the repository and application container. Verify its integrity and rehearse restoring it to a new isolated path. The script intentionally refuses to overwrite an existing restore destination. Automated backup/restore coverage uses synthetic SQLite data only; it is not evidence that a production backup has been made or that Altare's persistent storage is configured.
+
 ## Order idempotency (0001)
 
 The Rust service applies `0001_order_idempotency.sql` automatically after verifying that the configured SQLite database file already exists. This migration is additive and idempotent: it creates a separate idempotency ledger and does not alter or delete legacy customer, product, or order records.
