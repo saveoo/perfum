@@ -184,33 +184,52 @@ async fn cleanup(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
         .unwrap_or_else(|_| Utc::now().into())
         .with_timezone(&Utc)
         .to_rfc3339();
+
+    // Acquire SQLite's single-writer reservation before reading expired rows.
+    // Otherwise two concurrent cleanups could both aggregate the same events.
+    let mut tx = pool.begin().await?;
+    sqlx::query("INSERT OR IGNORE INTO analytics_meta(id,start_date) VALUES(1,?)")
+        .bind(today.to_string())
+        .execute(&mut *tx)
+        .await?;
     let rows = sqlx::query(
         "SELECT visitor_hash,event_type,created_at FROM analytics_events WHERE created_at<?",
     )
     .bind(&cutoff)
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
     if rows.is_empty() {
+        tx.commit().await?;
         return Ok(());
     }
+
     let mut buckets =
         std::collections::BTreeMap::<String, (i64, std::collections::HashSet<String>)>::new();
-    for r in rows {
-        let kind: String = r.try_get("event_type")?;
-        let stamp: String = r.try_get("created_at")?;
-        let hash: String = r.try_get("visitor_hash")?;
+    for row in rows {
+        let kind: String = row.try_get("event_type")?;
+        let stamp: String = row.try_get("created_at")?;
+        let hash: String = row.try_get("visitor_hash")?;
         let day = DateTime::parse_from_rfc3339(&stamp)
             .map(|d| d.with_timezone(&Cairo).date_naive().to_string())
             .unwrap_or_default();
-        let b = buckets.entry(day).or_default();
+        let bucket = buckets.entry(day).or_default();
         if kind == "pageview" {
-            b.0 += 1;
-            b.1.insert(hash);
+            bucket.0 += 1;
+            bucket.1.insert(hash);
         }
     }
-    let mut tx = pool.begin().await?;
     for (day, (views, visitors)) in buckets {
-        sqlx::query("INSERT INTO analytics_daily(cairo_date,page_views,browsers) VALUES(?,?,?) ON CONFLICT(cairo_date) DO UPDATE SET page_views=page_views+excluded.page_views,browsers=browsers+excluded.browsers").bind(day).bind(views).bind(visitors.len() as i64).execute(&mut *tx).await?;
+        sqlx::query(
+            "INSERT INTO analytics_daily(cairo_date,page_views,browsers) VALUES(?,?,?)
+             ON CONFLICT(cairo_date) DO UPDATE SET
+             page_views=page_views+excluded.page_views,
+             browsers=browsers+excluded.browsers",
+        )
+        .bind(day)
+        .bind(views)
+        .bind(visitors.len() as i64)
+        .execute(&mut *tx)
+        .await?;
     }
     sqlx::query("DELETE FROM analytics_events WHERE created_at<?")
         .bind(cutoff)
@@ -219,6 +238,7 @@ async fn cleanup(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
     tx.commit().await?;
     Ok(())
 }
+
 fn analytics_enabled() -> bool {
     std::env::var("SAJA_ANALYTICS_ENABLED")
         .map(|v| {
@@ -264,4 +284,55 @@ pub async fn run_maintenance(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error>
         .await?;
     tx.commit().await?;
     Ok(())
+}
+
+
+#[cfg(test)]
+mod maintenance_tests {
+    use super::cleanup;
+    use chrono::{Duration, Utc};
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn fixture() -> sqlx::SqlitePool {
+        let pool = SqlitePoolOptions::new().max_connections(4)
+            .connect("sqlite::memory:").await.unwrap();
+        for sql in [
+            "CREATE TABLE analytics_meta(id INTEGER PRIMARY KEY,start_date TEXT NOT NULL,last_cleanup_date TEXT)",
+            "CREATE TABLE analytics_events(id INTEGER PRIMARY KEY,visitor_hash TEXT NOT NULL,path TEXT NOT NULL,event_type TEXT NOT NULL,created_at TEXT NOT NULL)",
+            "CREATE TABLE analytics_daily(cairo_date TEXT PRIMARY KEY,page_views INTEGER NOT NULL,browsers INTEGER NOT NULL)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let old = (Utc::now() - Duration::days(100)).to_rfc3339();
+        sqlx::query("INSERT INTO analytics_events(visitor_hash,path,event_type,created_at) VALUES('visitor-a','/','pageview',?),('visitor-a','/shop','pageview',?),('visitor-b','/','heartbeat',?)")
+            .bind(&old).bind(&old).bind(&old).execute(&pool).await.unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn cleanup_is_idempotent_and_aggregates_unique_visitors() {
+        let pool = fixture().await;
+        cleanup(&pool).await.unwrap();
+        cleanup(&pool).await.unwrap();
+        let views: i64 = sqlx::query_scalar("SELECT SUM(page_views) FROM analytics_daily")
+            .fetch_one(&pool).await.unwrap();
+        let visitors: i64 = sqlx::query_scalar("SELECT SUM(browsers) FROM analytics_daily")
+            .fetch_one(&pool).await.unwrap();
+        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM analytics_events")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(views, 2);
+        assert_eq!(visitors, 1);
+        assert_eq!(remaining, 0);
+    }
+
+    #[tokio::test]
+    async fn concurrent_cleanup_does_not_double_count_old_events() {
+        let pool = fixture().await;
+        let (left, right) = tokio::join!(cleanup(&pool), cleanup(&pool));
+        left.unwrap();
+        right.unwrap();
+        let views: i64 = sqlx::query_scalar("SELECT SUM(page_views) FROM analytics_daily")
+            .fetch_one(&pool).await.unwrap();
+        assert_eq!(views, 2);
+    }
 }
