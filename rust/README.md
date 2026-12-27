@@ -19,9 +19,9 @@ Axum يتصل بقاعدة SQLite الحالية للقراءة، ويقدّم �
 - [x] SEO ديناميكي لصفحات المنتجات وخريطة موقع من قاعدة البيانات.
 - [x] صيانة دورية للتحليلات والجلسات وسجلات المصادقة.
 - [x] مصادقة العملاء والإدارة والجلسات وTOTP والصلاحيات الأساسية في Rust؛ تبقى اختبارات التوافق الشاملة مطلوبة.
-- [ ] ترحيلات SQLite متوافقة ومختبرة على نسخ اصطناعية.
-- [ ] واجهة Leptos/SSR اختيارية؛ الواجهة الحالية ما زالت HTML/CSS/JavaScript ثابتة يخدمها Axum، وهذا لا يتطلب Python وقت تشغيل Rust.
-- [ ] اختبارات تكامل وواجهة ومتصفح قبل تحويل الإنتاج.
+- [x] ترحيلات SQLite إضافية متوافقة، مع اختبارات قاعدة قديمة اصطناعية وإعادة التشغيل بأمان.
+- [x] تشغيل الواجهة الحالية HTML/CSS/JavaScript من Axum دون Python وقت تشغيل Rust؛ إعادة كتابتها بـ Leptos/SSR ليست شرطًا للتحويل.
+- [ ] اختبارات متصفح E2E وتدريب نشر/استعادة نسخة احتياطية قبل تحويل الإنتاج.
 
 ## المتطلبات
 
@@ -83,7 +83,7 @@ Rust now also serves the legacy admin order-alert, authentication-event, audit-l
 
 - Owner-only read access to the employee directory is migrated; password hashes and TOTP secrets are never returned. Employee account mutations remain gated.
 - The legacy product-image data URL upload contract is now implemented in Rust with a 5 MiB file cap, signature verification, safe canonical storage, collision-resistant names, and audit records.
-- New orders trigger an asynchronous Telegram alert after commit. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; delivery is best-effort with bounded in-memory retries, not a durable outbox.
+- New orders enqueue a durable Telegram notification row in the same SQLite transaction. A background worker retries with bounded exponential backoff and recovers stale claims after restart; actual delivery still requires staging verification.
 - Cairo date cutoffs use the Africa/Cairo timezone database, including winter and summer offsets.
 - CI includes Rust formatting, Clippy, tests, release compilation, and Docker image build. A smoke check verifies that the runtime image excludes the Python server and SQLite database file.
 
@@ -92,7 +92,7 @@ Rust now also serves the legacy admin order-alert, authentication-event, audit-l
 
 The Rust service now includes the legacy admin read/write routes described in `FEATURE_INVENTORY.md`, transactional order idempotency, an additive SQLite compatibility migration, durable Telegram notification outbox processing, image upload, product SEO rendering, sitemap generation, and scheduled analytics/session maintenance.
 
-The Rust CI pipeline has passed Rust formatting, Clippy with warnings denied, the complete Rust test suite, release compilation, Docker image construction, and a container check that Python and SQLite data files are excluded from the runtime image. Synthetic legacy-database migration tests are being added to the same gate; consult the latest Actions run before treating them as passed.
+The Rust CI pipeline has passed Rust formatting, Clippy with warnings denied, the complete Rust test suite, release compilation, Docker image construction, and a container check that Python and SQLite data files are excluded from the runtime image. Synthetic legacy-database migration tests, storefront JavaScript syntax checks, and a file-backed concurrent-checkout test are included in the gate.
 
 The browser interface remains the existing HTML/CSS/JavaScript assets served by Axum. It is not a Leptos rewrite. No production deployment, live-database migration, browser E2E rehearsal, real Telegram delivery check, backup/restore rehearsal, or Altare cutover has been performed. Do not switch production to Rust until those gates and owner decisions are complete.
 
