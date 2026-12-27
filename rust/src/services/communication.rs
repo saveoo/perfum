@@ -1,4 +1,4 @@
-use axum::{Json, http::StatusCode, extract::State};
+use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use sqlx::query;
 

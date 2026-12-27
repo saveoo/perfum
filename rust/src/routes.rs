@@ -36,7 +36,10 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/settings", get(settings::get_public))
         .route("/api/orders/track", get(orders::track))
         .route("/api/contact", axum::routing::post(communication::contact))
-        .route("/api/newsletter", axum::routing::post(communication::newsletter))
+        .route(
+            "/api/newsletter",
+            axum::routing::post(communication::newsletter),
+        )
         .route("/api/products/{id}", get(products::get_public))
         .route("/api/storefront/products", get(products::list_public))
         .fallback_service(ServeDir::new(static_dir).append_index_html_on_directories(true))

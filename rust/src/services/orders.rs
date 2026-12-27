@@ -47,9 +47,7 @@ pub async fn track(
     let phone = normalize_phone(&query.phone);
 
     if !is_egyptian_mobile(&phone) {
-        return Err(AppError::BadRequest(
-            "أدخل رقم الموبايل المستخدم في الطلب.",
-        ));
+        return Err(AppError::BadRequest("أدخل رقم الموبايل المستخدم في الطلب."));
     }
 
     let row = sqlx::query(
@@ -61,7 +59,9 @@ pub async fn track(
     .bind(phone)
     .fetch_optional(&state.db)
     .await?
-    .ok_or(AppError::NotFound("لم نجد طلباً مطابقاً لهذا الرقم والموبايل."))?;
+    .ok_or(AppError::NotFound(
+        "لم نجد طلباً مطابقاً لهذا الرقم والموبايل.",
+    ))?;
 
     let items_text: String = row.try_get("items_json")?;
     let items = serde_json::from_str(&items_text).unwrap_or_else(|_| serde_json::json!([]));
