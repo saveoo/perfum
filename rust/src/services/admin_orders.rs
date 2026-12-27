@@ -165,9 +165,8 @@ pub async fn list(
         }
         q.fetch_one(&state.db).await?
     };
-    let mut q = sqlx::query(&format!(
-        "SELECT * FROM orders{where_sql} ORDER BY id DESC LIMIT ? OFFSET ?"
-    ));
+    let list_sql = format!("SELECT * FROM orders{where_sql} ORDER BY id DESC LIMIT ? OFFSET ?");
+    let mut q = sqlx::query(&list_sql);
     for p in &params {
         q = q.bind(p);
     }
