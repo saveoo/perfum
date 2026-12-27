@@ -532,3 +532,41 @@ fn constant_time_equal(a: &[u8], b: &[u8]) -> bool {
 fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false)
 }
+
+
+#[cfg(test)]
+mod permission_tests {
+    use super::{allows, role_permissions};
+
+    #[test]
+    fn employee_roles_are_restricted_to_their_permission_sets() {
+        assert!(allows("orders", Some("orders.read")));
+        assert!(allows("orders", Some("orders.write")));
+        assert!(!allows("orders", Some("catalog.write")));
+        assert!(!allows("orders", Some("support.read")));
+        assert!(!allows("orders", Some("owner.only")));
+
+        assert!(allows("catalog", Some("catalog.write")));
+        assert!(!allows("catalog", Some("orders.write")));
+        assert!(!allows("catalog", Some("customers.read")));
+
+        assert!(allows("support", Some("support.read")));
+        assert!(allows("support", Some("support.write")));
+        assert!(!allows("support", Some("reports.read")));
+        assert!(!allows("support", Some("owner.only")));
+
+        assert!(allows("analyst", Some("reports.read")));
+        assert!(!allows("analyst", Some("catalog.write")));
+        assert!(!allows("analyst", Some("support.write")));
+    }
+
+    #[test]
+    fn only_owner_has_owner_only_permission() {
+        for role in ["manager", "orders", "catalog", "support", "analyst", "unknown"] {
+            assert!(!allows(role, Some("owner.only")));
+            assert!(!role_permissions(role).contains(&"owner.only"));
+        }
+        assert!(allows("owner", Some("owner.only")));
+        assert!(role_permissions("owner").contains(&"owner.only"));
+    }
+}
