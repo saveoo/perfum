@@ -57,7 +57,7 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .unwrap_or_default()
         .trim()
         .to_owned();
-    if token.trim().is_empty() || chat_id.trim().is_empty() {
+    if token.is_empty() || chat_id.is_empty() {
         return Ok(());
     }
 
