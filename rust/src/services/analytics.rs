@@ -239,3 +239,29 @@ fn valid_uuid(v: &str) -> bool {
             }
         })
 }
+
+
+/// Periodic, restart-safe maintenance for analytics and expired authentication state.
+/// Aggregation is idempotent because old event rows are removed in the same transaction
+/// that writes their daily totals.
+pub async fn run_maintenance(pool: &sqlx::SqlitePool) -> Result<(), sqlx::Error> {
+    cleanup(pool).await?;
+    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
+    let auth_cutoff = (Utc::now() - Duration::days(180))
+        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM customer_sessions WHERE expires_at <= ?")
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM admin_sessions WHERE expires_at = '' OR expires_at <= ?")
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM auth_events WHERE created_at < ?")
+        .bind(auth_cutoff)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
