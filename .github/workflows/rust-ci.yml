@@ -66,3 +66,6 @@ jobs:
       - name: Build production container
         working-directory: .
         run: docker build --file rust/Dockerfile --tag saja-perfumes-rust:ci .
+      - name: Verify Rust image excludes Python and database files
+        working-directory: .
+        run: docker run --rm --entrypoint /bin/sh saja-perfumes-rust:ci -c 'test ! -f /app/saja-perfumes/server.py && test ! -f /app/saja-perfumes/saja.db && ! command -v python3'
