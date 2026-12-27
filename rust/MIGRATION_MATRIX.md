@@ -64,5 +64,10 @@ Admin roles are checked server-side. Unknown roles receive no permissions. All p
 - The sitemap is generated from non-archived products; robots.txt remains served from the static asset directory.
 - A Tokio maintenance task runs every six hours. It removes expired customer/admin sessions and auth events older than 180 days. Analytics older than 90 days are aggregated transactionally into daily totals and removed only after those totals are written.
 - Analytics cleanup acquires SQLite's writer reservation before selecting expired events, preventing concurrent maintenance calls from double-counting the same events.
-- CI must confirm formatting, Clippy, tests, and release build before these changes are treated as verified.
+- Verified by GitHub Actions on 2026-12-27: rustfmt check, Clippy with `-D warnings`, all Rust tests, and release build passed.
 - Telegram delivery, staff mutations, image upload, and browser E2E remain cutover blockers.
+
+
+## Latest quality-gate result
+
+The Rust CI run passed formatting, Clippy, tests, and release compilation. This does not establish Docker image success, real legacy database compatibility, browser E2E, notification delivery, or production readiness.
