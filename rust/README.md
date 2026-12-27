@@ -61,3 +61,8 @@ Axum يتصل بقاعدة SQLite الحالية للقراءة، ويقدّم �
 العملاء والجلسات، الرسائل والنشرة، التقارير والتحليلات، ثم إدارة الموظفين والتدقيق وTOTP.
 تُختبر كل شريحة على قاعدة اصطناعية، مع الحفاظ على أسماء الحقول وعقود JSON التي تعتمد عليها
 واجهة المتجر الحالية. لا يصبح Rust خادم الإنتاج قبل اكتمال هذه القائمة ومراجعة الترحيل.
+
+
+## Admin compatibility update (2026-12-27)
+
+Rust now also serves the legacy admin order-alert, authentication-event, audit-log, review moderation, and store-settings endpoints. Review deletions and settings updates create audit records. Staff-account mutations and image upload remain explicitly pending; the existing admin UI must not treat those actions as migrated. The static HTML/CSS/JavaScript interface is still served as assets by Axum, so the frontend has not been rewritten in Leptos and does not require Python at runtime when the Rust server is used. This is a transitional state, not a production cutover approval.
