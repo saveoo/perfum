@@ -410,9 +410,9 @@ mod tests {
         .await
         .unwrap();
         sqlx::query(
-            "INSERT INTO orders(id,customer_name,phone,governorate,total,items_json)
-             VALUES(1,'Synthetic customer','01012345678','Giza',950,
-                    '[{"name":"Synthetic oud","size":"50","qty":1}]')",
+            r#"INSERT INTO orders(id,customer_name,phone,governorate,total,items_json)
+               VALUES(1,'Synthetic customer','01012345678','Giza',950,
+                      '[{"name":"Synthetic oud","size":"50","qty":1}]')"#,
         )
         .execute(&pool)
         .await
