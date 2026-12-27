@@ -91,7 +91,7 @@ Rust integration tests now create a synthetic database matching the legacy Pytho
 
 ## Current CI scope
 
-The Rust workflow verifies formatting, Clippy, unit/integration tests, release build, Docker build, and absence of Python/database artifacts in the runtime image. It does not yet run a browser automation journey. Browser E2E, concurrent multi-request stress on a file-backed SQLite database, actual Altare environment validation, notification delivery, and backup/restore rehearsal remain cutover blockers.
+The successful CI run 52066861046 verifies formatting, Clippy, the complete Rust unit/integration suite, release build, SQLite backup/restore/retention against synthetic WAL data, Playwright Chromium desktop/mobile journeys against a disposable Rust server, Docker image build, and absence of Python/database artifacts in the runtime image. The browser suite currently covers storefront catalog/search/filter/cart, product SEO, coupon validation, order creation/idempotency/tracking, customer registration/logout, and synthetic admin login/dashboard access. It is a baseline, not exhaustive coverage of every checkout/admin feature. Altare environment validation, real Telegram delivery, protected production-like migration/restore rehearsal, and cutover remain blockers.
 
 
 ## Additional reliability checks (2026-12-27)
@@ -102,11 +102,20 @@ The Rust workflow verifies formatting, Clippy, unit/integration tests, release b
 
 ## Verification and backup update (2026-12-27)
 
-- Fixed malformed raw string assertions in `rust/tests/api.rs` and aligned the file with rustfmt. The first correction commit fixed parsing; a follow-up corrected rustfmt's exact preferred wrapping. The latest CI run must pass before marking this as Tested.
+- Fixed malformed raw string assertions in `rust/tests/api.rs` and aligned the file with rustfmt; the final successful CI run includes the correction.
 - Added `rust/scripts/sqlite-backup.sh`: consistent SQLite Online Backup API snapshot (including databases using WAL), integrity check, timestamp/size metadata, restrictive file permissions, retention pruning, and restore to a new destination only. The backup directory is rejected when it is inside the Git working tree.
 - Added `rust/scripts/test-sqlite-backup.sh` using a synthetic WAL-mode database. It verifies backup, integrity, isolated restore, preservation of product stock and order totals, and refusal to overwrite an existing destination.
 - Added the backup/restore test to `.github/workflows/rust-ci.yml`; CI installs the SQLite CLI before running the fixture.
-- Backup code and test are Implemented. Their CI verification is Pending until the workflow completes successfully. This test does not verify Altare persistent storage, offsite copies, or an actual production backup.
-- Browser Playwright E2E remains Not implemented. Existing Rust API tests are not browser verification.
+- Backup code is Implemented and its synthetic CI test is Tested in run 52066861046. This does not verify Altare persistent storage, offsite copies, or an actual production backup.
+- Playwright is Implemented and Browser verified for the listed baseline journeys in run 52066861046, on Chromium desktop and mobile emulation. Full cart editing/checkout form interactions, complete admin module coverage, responsive browser matrix, and other negative/security flows remain incomplete.
 - No Altare staging, production database rehearsal, real Telegram delivery, or restore of a protected production-like database has been performed.
 - Employee account creation, role changes, activation/deactivation, password resets, and authentication changes remain Pending approval and are intentionally not implemented.
+
+
+## Latest successful verification — 2026-12-27
+
+- Branch head at verification: `878fed167c8b59053f33297c0ad7235a80a297f2`.
+- GitHub Actions run: [52066861046](https://github.com/saveoo/perfum/actions/runs/52066861046) — conclusion: success.
+- Verified stages: rustfmt, Clippy, Rust tests, release build, storefront/inline JavaScript syntax, synthetic SQLite backup/restore/retention, Playwright desktop/mobile Chromium baseline journeys, Docker image build, and runtime image exclusion check for Python and SQLite data.
+- Playwright artifact: [saja-playwright-e2e](https://github.com/saveoo/perfum/actions/runs/52066861046/artifacts/17959001077).
+- These checks do not constitute Staging verified. No Altare service, live database, Telegram token, or production traffic was used.
