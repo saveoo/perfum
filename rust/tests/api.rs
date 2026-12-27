@@ -1548,3 +1548,54 @@ async fn dynamic_product_page_renders_database_metadata_and_structured_data() {
     assert!(html.contains(r#""highPrice":1290"#));
     assert!(html.contains("https://schema.org/InStock"));
 }
+
+
+#[tokio::test]
+async fn admin_role_guard_denies_owner_only_and_out_of_scope_routes() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE admin_sessions (
+            token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role) VALUES
+         ('manager-token','2026-01-01','2099-01-01','مدير اختباري','manager'),
+         ('orders-token','2026-01-01','2099-01-01','موظف طلبات','orders')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let cases = [
+        ("manager-token", Method::GET, "/api/admin/staff"),
+        ("manager-token", Method::GET, "/api/admin/audit-log"),
+        ("manager-token", Method::POST, "/api/admin/2fa/setup"),
+        ("orders-token", Method::GET, "/api/admin/reports"),
+        ("orders-token", Method::GET, "/api/admin/analytics"),
+        ("orders-token", Method::GET, "/api/admin/products"),
+    ];
+
+    for (token, method, uri) in cases {
+        let response = app(pool.clone())
+            .oneshot(
+                Request::builder()
+                    .method(method)
+                    .uri(uri)
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            403,
+            "role unexpectedly accessed protected route: {uri}"
+        );
+    }
+}
