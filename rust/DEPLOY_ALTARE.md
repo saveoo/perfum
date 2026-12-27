@@ -30,7 +30,7 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 
 - Keep the Python deployment configuration and previous release artifact unchanged until the Rust release is approved.
 - On rollback, restore the previous Python start command and matching application artifact; point it at the same database only after confirming no Rust schema or data changes were introduced.
-- Current Rust code intentionally performs no startup schema migrations. If any future release changes the schema, take and verify a backup first and define a tested forward/rollback migration before deployment.
+- Rust startup applies the versioned additive SQL migration `0001_order_idempotency.sql` after confirming the configured database file already exists. The migration is idempotent (`IF NOT EXISTS`) and creates only the replay ledger and index. Startup fails closed if it cannot be applied. Any future non-additive schema change still requires a separately tested backup/forward/rollback procedure.
 - Never delete or replace the persistent database during rollback.
 
 
@@ -39,21 +39,9 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 Rust sends a Telegram order alert after the order and its line items commit successfully. It makes up to three in-memory delivery attempts. This is best-effort delivery, not a durable queue: a process crash between commit and successful send can lose an alert. Monitor structured warning logs and keep the legacy Python service available for rollback until a durable notification outbox is implemented and tested.
 
 
-## Mandatory additive migration before idempotent checkout
+## Additive startup migration for idempotent checkout
 
-The Rust checkout endpoint now requires the `order_idempotency` table. Before deploying this
-revision to any existing database:
-
-1. Stop writes to the target database or take a consistent SQLite backup using the SQLite backup
-   API / `VACUUM INTO` to a protected location.
-2. Inspect the backup and confirm it can be opened.
-3. Apply `rust/migrations/0001_order_idempotency.sql` to the backup first.
-4. Verify the table and unique primary key exist, then rehearse application startup and a synthetic
-   checkout against that migrated copy.
-5. Only after successful verification, schedule the same additive migration against the live
-   database during a controlled maintenance window.
-6. Keep the pre-migration backup and the Python rollback service until Rust checkout and order
-   tracking have passed staging tests.
+The Rust service applies `rust/migrations/0001_order_idempotency.sql` automatically at startup, but this does not replace a backup-first rollout. Before a first deployment, take a consistent protected backup, start the candidate binary against a copy, verify the new table and unique key, and run a synthetic checkout. Only then schedule the cutover. Keep the pre-migration backup and the Python rollback service until Rust checkout and order tracking have passed staging tests.
 
 Example with the SQLite CLI (run from repository root; replace the path with the protected
 staging copy, never a guessed production path):
@@ -65,4 +53,4 @@ sqlite3 /protected/staging-copy/saja.db \
 ```
 
 This migration creates only a new table and index. It does not rewrite existing order or customer
-rows. Do not deploy the idempotent checkout handler before this migration is applied.
+rows. Do not deploy the idempotent checkout handler until startup migration has been rehearsed successfully against a protected copy of the actual database.
