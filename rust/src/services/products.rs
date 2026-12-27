@@ -74,7 +74,7 @@ pub async fn get_public(
         .bind(product_id)
         .fetch_optional(&state.db)
         .await?
-        .ok_or(AppError::NotFound)?;
+        .ok_or(AppError::NotFound("العطر غير موجود."))?;
 
     if row.try_get::<i64, _>("archived").unwrap_or(0) != 0 {
         return Err(AppError::NotFound);

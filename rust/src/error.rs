@@ -7,7 +7,8 @@ use serde::Serialize;
 
 #[derive(Debug)]
 pub enum AppError {
-    NotFound,
+    BadRequest(&'static str),
+    NotFound(&'static str),
     Database(sqlx::Error),
 }
 
@@ -19,7 +20,8 @@ struct ErrorBody {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
-            Self::NotFound => (StatusCode::NOT_FOUND, "العطر غير موجود."),
+            Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
+            Self::NotFound(message) => (StatusCode::NOT_FOUND, message),
             Self::Database(error) => {
                 tracing::error!(%error, "database request failed");
                 (StatusCode::INTERNAL_SERVER_ERROR, "تعذّر إتمام الطلب حالياً.")
