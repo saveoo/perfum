@@ -22,7 +22,9 @@ Axum يتصل بقاعدة SQLite الحالية، وينفذ واجهات ال�
 - [x] مصادقة العملاء والإدارة والجلسات وTOTP والصلاحيات الأساسية في Rust؛ تبقى اختبارات التوافق الشاملة مطلوبة.
 - [x] ترحيلات SQLite إضافية متوافقة، مع اختبارات قاعدة قديمة اصطناعية وإعادة التشغيل بأمان.
 - [x] تشغيل الواجهة الحالية HTML/CSS/JavaScript من Axum دون Python وقت تشغيل Rust؛ إعادة كتابتها بـ Leptos/SSR ليست شرطًا للتحويل.
-- [ ] اختبارات متصفح E2E وتدريب نشر/استعادة نسخة احتياطية قبل تحويل الإنتاج.
+- [x] اختبارات متصفح E2E أساسية على Chromium desktop/mobile بقاعدة اصطناعية؛ التغطية الشاملة للإدارة ونموذج Checkout ما زالت مطلوبة.
+- [x] اختبار آلي للنسخ الاحتياطي والاستعادة والاحتفاظ بنسخ SQLite اصطناعية في CI.
+- [ ] تدريب نشر واستعادة على بيئة Altare staging بقرص دائم ونسخة محمية قبل تحويل الإنتاج.
 
 ## المتطلبات
 
@@ -87,7 +89,7 @@ bash rust/scripts/sqlite-backup.sh restore /mnt/secure-backups/saja-YYYYMMDDTHHM
 
 ## Admin compatibility update (2026-12-27)
 
-Rust now also serves the legacy admin order-alert, authentication-event, audit-log, review moderation, and store-settings endpoints. Review deletions and settings updates create audit records. Staff-account mutations and image upload remain explicitly pending; the existing admin UI must not treat those actions as migrated. The static HTML/CSS/JavaScript interface is still served as assets by Axum, so the frontend has not been rewritten in Leptos and does not require Python at runtime when the Rust server is used. This is a transitional state, not a production cutover approval.
+Rust now also serves the legacy admin order-alert, authentication-event, audit-log, review moderation, and store-settings endpoints. Review deletions and settings updates create audit records. Staff-account mutations remain explicitly pending; the existing admin UI must not treat employee creation, role changes, activation, or password resets as migrated. Image upload is implemented with the safeguards described below. The static HTML/CSS/JavaScript interface is still served as assets by Axum, so the frontend has not been rewritten in Leptos and does not require Python at runtime when the Rust server is used. This is a transitional state, not a production cutover approval.
 
 
 
@@ -113,13 +115,13 @@ The suite runs a desktop Chromium journey and a separate iPhone-sized Chromium e
 - `GET /sitemap.xml` now emits the public static pages plus all non-archived product URLs from SQLite. `robots.txt` remains a static file.
 - Tokio runs database maintenance every six hours: aggregate/delete analytics older than 90 days transactionally, remove expired customer/admin sessions, and retain auth events for 180 days.
 - Analytics aggregation obtains the SQLite writer reservation before selecting rows, then writes daily totals and deletes raw events in one transaction to avoid concurrent duplicate aggregation.
-- Telegram order notifications, staff-account mutations, secure image upload, and deployment rehearsal remain outstanding. A baseline Playwright suite is now included and runs against a disposable Rust server; it does not yet cover every admin/storefront interaction. Do not cut over production.
+- Telegram outbox processing and secure image upload are implemented in source; delivery to the real Telegram service still needs staging verification. Staff-account mutations and deployment rehearsal remain outstanding. The baseline Playwright suite runs against a disposable Rust server but does not yet cover every admin/storefront interaction. Do not cut over production.
 
 
 ## Admin, notifications, and image storage update (2026-12-27)
 
 - Owner-only read access to the employee directory is migrated; password hashes and TOTP secrets are never returned. Employee account mutations remain gated.
-- The legacy product-image data URL upload contract is now implemented in Rust with a 5 MiB file cap, signature verification, safe canonical storage, collision-resistant names, and audit records.
+- The legacy product-image data URL upload contract is implemented in Rust with a 5 MiB file cap, signature verification, safe canonical storage, collision-resistant names, and audit records.
 - New orders enqueue a durable Telegram notification row in the same SQLite transaction. A background worker retries with bounded exponential backoff and recovers stale claims after restart; actual delivery still requires staging verification.
 - Cairo date cutoffs use the Africa/Cairo timezone database, including winter and summer offsets.
 - CI includes Rust formatting, Clippy, tests, release compilation, and Docker image build. A smoke check verifies that the runtime image excludes the Python server and SQLite database file.
