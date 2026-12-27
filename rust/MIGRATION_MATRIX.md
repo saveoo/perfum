@@ -140,3 +140,53 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 - The compatibility test checks loss-preserving extraction of the legacy gift message and ensures a second migration pass does not duplicate order history.
 - Added Node.js syntax validation for the existing storefront JavaScript assets and inline JavaScript embedded in HTML pages to the Rust CI workflow. This checks that the static frontend remains parseable while served by Axum; it is not a browser E2E test.
 - CI run for the new synthetic migration tests: formatting, Clippy, and the test suite have passed; release/container steps are still running at the time of this update.
+
+## Admin API compatibility and test matrix — 2026-12-28
+
+"Tested" means an automated test actually exercised the behavior. "Implemented" means the Rust route exists but this run did not exercise it. Employee mutations are intentionally withheld pending owner approval.
+
+| Legacy Python endpoint | Rust endpoint | Compatibility / coverage | Status |
+|---|---|---|---|
+| `GET /api/admin/summary` | Same | Dashboard data after synthetic admin login | Browser verified |
+| `GET /api/admin/me` | Same | Admin session bootstrap | Tested indirectly |
+| `GET /api/admin/orders` | Same | List, blank date filters, synthetic order data | Tested |
+| `GET /api/admin/orders/{id}` | Same | Synthetic order details | Tested |
+| `PATCH /api/admin/orders/{id}` | Same | Synthetic status change | Tested |
+| `POST /api/admin/orders/{id}/notes` | Same | Internal note persisted/read back | Tested |
+| `GET /api/admin/orders/export` | Same | Export route exists; not exercised | Implemented |
+| `GET /api/admin/orders/alerts` | Same | Route exists; not exercised | Implemented |
+| `GET/POST /api/admin/products` | Same | List and synthetic creation | Tested |
+| `PATCH/DELETE /api/admin/products/{id}` | Same | Synthetic edit/archive | Tested |
+| `POST /api/admin/upload` | Same | Synthetic image upload/read; spoofed MIME rejected | Tested |
+| `GET /api/admin/customers` | Same | Listing; no password/session/TOTP secrets returned | Tested |
+| `GET /api/admin/customers/{phone}` | Same | Detail route exists; not exercised | Implemented |
+| `GET /api/admin/customers/export` | Same | Export route exists; not exercised | Implemented |
+| `GET/POST /api/admin/coupons` | Same | Listing and synthetic creation | Tested |
+| `PATCH/DELETE /api/admin/coupons/{code}` | Same | Synthetic update/delete | Tested |
+| `GET /api/admin/messages` | Same | List page and endpoint | Browser verified |
+| `PATCH/DELETE /api/admin/messages/{id}` | Same | Mutation routes not exercised | Implemented |
+| `GET /api/admin/newsletter` | Same | List page and endpoint | Browser verified |
+| `GET /api/admin/newsletter/export` | Same | Export route not exercised | Implemented |
+| `DELETE /api/admin/newsletter/{id}` | Same | Route not exercised | Implemented |
+| `GET /api/admin/reviews` | Same | List page and endpoint | Browser verified |
+| `DELETE /api/admin/reviews/{id}` | Same | Route not exercised | Implemented |
+| `GET /api/admin/reports` | Same | Synthetic reports page/data | Browser verified |
+| `GET /api/admin/analytics` | Same | Synthetic analytics page/data | Browser verified |
+| `GET /api/admin/audit-log` | Same | Audit page and endpoint; role denial tested | Browser verified |
+| `GET /api/admin/auth-events` | Same | Auth-event page and endpoint | Browser verified |
+| `GET /api/admin/staff` | Same | Listing only; role denial tested | Tested |
+| `POST /api/admin/staff` | No Rust route | Employee creation withheld | Pending approval / Not implemented |
+| `PATCH /api/admin/staff/{id}` | No Rust route | Role/activation changes withheld | Pending approval / Not implemented |
+| `POST /api/admin/2fa/setup` | Same | Role denial tested; no TOTP mutation | Pending approval |
+| `POST /api/admin/2fa/verify` | Same | Route exists; not exercised | Pending approval |
+| `PATCH /api/admin/settings` | Same | Settings mutation route exists; not exercised | Implemented |
+| `GET /api/settings` | Same | Public settings used by storefront | Browser verified |
+
+### Evidence and remaining gates
+
+- Fully successful run: [52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152).
+- Playwright: six tests passed on Chromium desktop/mobile. [Report artifact](https://github.com/saveoo/perfum/actions/runs/52186370152/artifacts/18006587081).
+- HTTP role-boundary coverage was added in run 52186912582; its Rust tests passed, with final workflow verification still in progress at the time of this note.
+- SQLite backup/restore/retention and Docker synthetic-volume restart/persistence checks passed in run 52186370152.
+
+This is not a complete equivalence certification. Export and several mutation routes remain implemented but not tested; employee writes are blocked pending approval; Altare staging, protected production-like migration, real Telegram delivery and rollback rehearsal remain unverified.

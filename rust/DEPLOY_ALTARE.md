@@ -75,3 +75,22 @@ The candidate pipeline completed successfully on 2026-12-27 in [GitHub Actions r
 
 This is CI verification only. It does not prove the Altare account's actual environment variables, volume mount, routing, health probe, restart policy, log forwarding, backup destination, or rollback behavior. Do not switch the live service. Complete a protected staging rehearsal and owner approval first.
 
+
+## Latest container verification — 2026-12-28
+
+The Rust production image and synthetic-volume runtime smoke test passed in [CI run 52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152). The smoke test verified readiness, static storefront pages, product API, synthetic order creation, synthetic admin login and dashboard summary, container restart, and stock persistence on the mounted volume.
+
+The image inspection verified that the runtime image contains no Python executable, legacy `server.py`, or bundled SQLite database. Docker defaults are `HOST=0.0.0.0`, `PORT=8000`, `SAJA_STATIC_DIR=/app/saja-perfumes`, and `SAJA_DB_PATH=/data/saja.db`. Mount a persistent volume at `/data`. Supply `ADMIN_PASSWORD` (or the supported legacy `SAJA_ADMIN_PASS`) and optional `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` via the platform secret manager, never in the image or repository.
+
+This does **not** verify the actual Altare service, domain routing, platform environment-variable injection, volume persistence, health-probe configuration, restart policy, log forwarding, off-host backup destination or rollback controls. Altare access was not available; no live or staging service was changed.
+
+### Remaining Altare gates
+
+- Use a dedicated staging service and persistent volume; never point it at the production database.
+- Apply migrations to a protected authorized copy or fixtures covering every known legacy schema.
+- Verify customer/admin sessions, orders, image upload, Telegram configuration, backup/restore and rollback on staging.
+- Confirm platform health/readiness probes use `/api/health` and `/api/ready`.
+- Confirm off-host backups, retention, log forwarding and restart behavior.
+- Record a rollback rehearsal and obtain owner approval before production cutover.
+
+The old Python deployment configuration remains untouched as the rollback path.

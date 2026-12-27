@@ -136,3 +136,13 @@ The successful CI run [52066861046](https://github.com/saveoo/perfum/actions/run
 The browser interface remains the existing HTML/CSS/JavaScript assets served by Axum. It is not a Leptos rewrite. The browser suite is baseline coverage, not full acceptance coverage for all admin modules or every checkout interaction. No production deployment, live-database migration, real Telegram delivery check, protected production-like backup/restore rehearsal, or Altare staging/cutover has been performed. Do not switch production to Rust until those gates and owner decisions are complete.
 
 The old Python service remains in the repository as the rollback implementation. It is not copied into the Rust production image and is not needed by the Rust server at runtime.
+
+## Latest verified migration evidence — 2026-12-28
+
+[CI run 52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152) completed successfully at commit `adff9db434d688591ed5192426c3330362a6ac6f`. It passed Rust formatting, Clippy, tests and release compilation; synthetic SQLite backup/restore/retention; six Playwright Chromium desktop/mobile tests; Docker production build; runtime image checks for absence of Python and embedded databases; and a synthetic-volume container smoke test that verified readiness, static pages, product API, order creation, admin login/summary, restart and stock persistence.
+
+The Playwright report is available as [saja-playwright-e2e](https://github.com/saveoo/perfum/actions/runs/52186370152/artifacts/18006587081). A subsequent run (52186912582) includes additional HTTP-level admin role-boundary coverage; its Rust checks and Playwright suite have passed, while final Docker steps are being rerun.
+
+This is **CI and local-container verification**, not Altare staging verification. No live database, real Telegram credential, production traffic or production deployment was used. The old Python service and Render configuration remain intact for rollback. Do not switch the live service until protected staging migration/restore, rollback rehearsal, Altare configuration verification and owner approval are complete.
+
+The browser suite is meaningful but not exhaustive. Employee mutations are intentionally excluded; export operations, several message/newsletter/review/settings mutations, TOTP flows and broader security-negative cases remain to be tested or approved.

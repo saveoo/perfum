@@ -125,3 +125,29 @@ The successful CI run 52066861046 verifies formatting, Clippy, the complete Rust
 - Verified stages: rustfmt, Clippy, Rust tests, release build, storefront/inline JavaScript syntax, synthetic SQLite backup/restore/retention, Playwright desktop/mobile Chromium baseline journeys, Docker image build, and runtime image exclusion check for Python and SQLite data.
 - Playwright artifact: [saja-playwright-e2e](https://github.com/saveoo/perfum/actions/runs/52066861046/artifacts/17959001077).
 - These checks do not constitute Staging verified. No Altare service, live database, Telegram token, or production traffic was used.
+
+## Authoritative verification status — 2026-12-28
+
+This section supersedes older verification summaries above. Branch head when recorded: `389d32a50aacc1b025ea11a9093312a5d783e102`.
+
+- Last fully successful end-to-end CI: [run 52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152).
+- A subsequent run, [52186912582](https://github.com/saveoo/perfum/actions/runs/52186912582), has passed rustfmt, Clippy, Rust tests (including the new HTTP-level role-boundary test), release build, SQLite backup/restore tests, JavaScript checks and all six Playwright journeys; the Docker stages are still in progress at the time of this note.
+- Playwright report: [saja-playwright-e2e artifact](https://github.com/saveoo/perfum/actions/runs/52186370152/artifacts/18006587081).
+- The successful 521863 run also built the production image, verified the runtime image excludes Python and embedded database files, and passed the synthetic-volume container smoke test including restart persistence.
+- **Staging verified:** No. No Altare service, live traffic, production database, real Telegram token or production backup was accessed.
+- **Pending approval:** all employee/account mutations, role changes, activation/deactivation, password resets and TOTP changes. Rust exposes staff listing only; no employee mutation was performed.
+- **Not implemented:** Rust `POST /api/admin/staff` and `PATCH /api/admin/staff/{id}` routes are intentionally absent pending owner approval.
+- **Implemented but not fully tested:** order/customer/newsletter exports, message/newsletter/review mutations, admin settings writes and TOTP setup/verification.
+- **Blocked:** proving every historical SQLite schema shape and rehearsing production rollback requires an authorized protected staging copy.
+
+### Status meanings
+
+- **Implemented:** code path exists.
+- **Tested:** automated test exercises the behavior.
+- **Browser verified:** Playwright exercised the browser interaction.
+- **Staging verified:** exercised against a dedicated staging service and protected staging data.
+- **Pending approval:** do not perform the mutation without owner approval.
+- **Not implemented:** no Rust replacement exists.
+- **Blocked:** safe evidence/access is unavailable.
+
+The Rust production image is Python-free, but the old Python server, Dockerfile and Render deployment configuration remain in the repository as rollback assets. The live deployment configuration has not been switched.

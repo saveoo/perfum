@@ -35,3 +35,13 @@ The Rust service creates the outbox table at startup. Each new order inserts its
 
 The synthetic SQLite backup/restore/retention test passed in [CI run 52066861046](https://github.com/saveoo/perfum/actions/runs/52066861046). No live database or protected production-like copy was opened. Historical schema compatibility remains limited to the documented synthetic fixtures until a protected staging copy is authorized and tested.
 
+
+## Verification evidence — 2026-12-28
+
+[CI run 52186370152](https://github.com/saveoo/perfum/actions/runs/52186370152) passed. It includes synthetic legacy-shaped SQLite migration tests and an operational backup/restore test.
+
+The backup test creates a disposable SQLite database in WAL mode, creates a consistent online backup, runs integrity checks, restores to a separate path, compares key records/values, checks retention behavior and confirms restore refuses to overwrite an existing destination. No production database or customer data was opened.
+
+Telegram outbox tests use an in-process mock HTTP endpoint and cover HTTP 429, HTTP 5xx, timeouts, persisted retry scheduling and recovery of a stale `processing` claim after restart. Synthetic order/outbox records are isolated in an in-memory SQLite database.
+
+A new HTTP-level role-boundary test was added after that successful run and passed the Rust test stage in run 52186912582; the full workflow was still running when this note was written. These tests do not establish compatibility with every historical production schema. That requires a protected staging copy, explicit authorization and rollback rehearsal. Never use a live database for migration tests.
