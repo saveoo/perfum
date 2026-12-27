@@ -41,7 +41,7 @@ pub async fn notify_new_order(
     if token.trim().is_empty() || chat_id.trim().is_empty() {
         return;
     }
-    if token.len() > 256 || chat_id.len() > 128 || token.contains(['/', '?', '#']) {
+    if token.len() > 256 || chat_id.len() > 128 || token.chars().any(|ch| matches!(ch, '/' | '?' | '#')) {
         tracing::error!("Telegram notification configuration is invalid");
         return;
     }
