@@ -5,13 +5,15 @@ use axum::{
 };
 use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::Row;
 
 use crate::{error::AppError, routes::AppState, services::auth};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateOrderInput {
+    idempotency_key: String,
     name: String,
     phone: String,
     governorate: String,
@@ -26,14 +28,14 @@ pub struct CreateOrderInput {
     coupon_code: String,
     items: Vec<CartItem>,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct CartItem {
     id: String,
     size: String,
     qty: i64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedOrder {
     order_id: i64,
@@ -42,7 +44,7 @@ pub struct CreatedOrder {
     discount_amount: i64,
     shipping_fee: i64,
     total: i64,
-    status: &'static str,
+    status: String,
 }
 #[derive(Debug, Deserialize)]
 pub struct TrackQuery {
@@ -105,8 +107,41 @@ pub async fn create(
         ));
     }
 
+    let idempotency_key = input.idempotency_key.trim();
+    if !(16..=128).contains(&idempotency_key.len())
+        || !idempotency_key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return Err(AppError::BadRequest("مفتاح الطلب غير صالح. أعد تحميل صفحة إتمام الشراء."));
+    }
+    let request_bytes = serde_json::to_vec(&input)
+        .map_err(|_| AppError::BadRequest("تعذّر التحقق من بيانات الطلب."))?;
+    let request_hash = hex::encode(Sha256::digest(request_bytes));
+
     let customer = auth::current_customer(&state.db, &headers).await?;
     let mut tx = state.db.begin().await?;
+    // Reserve SQLite writer before checking the key to serialize concurrent retries.
+    sqlx::query("UPDATE order_idempotency SET idempotency_key=idempotency_key WHERE idempotency_key=?")
+        .bind(idempotency_key)
+        .execute(&mut *tx)
+        .await?;
+    let previous = sqlx::query("SELECT request_hash,response_json FROM order_idempotency WHERE idempotency_key=?")
+        .bind(idempotency_key)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(previous) = previous {
+        let previous_hash: String = previous.try_get("request_hash")?;
+        if previous_hash != request_hash {
+            tx.rollback().await?;
+            return Err(AppError::Conflict("مفتاح الطلب مستخدم لبيانات مختلفة. حدّث صفحة إتمام الشراء وحاول مجدداً."));
+        }
+        let response_json: String = previous.try_get("response_json")?;
+        let response: CreatedOrder = serde_json::from_str(&response_json)
+            .map_err(|_| AppError::Internal("تعذّر استعادة نتيجة الطلب السابق."))?;
+        tx.rollback().await?;
+        return Ok((axum::http::StatusCode::OK, Json(response)));
+    }
     let mut subtotal = 0_i64;
     let mut stock_needed = std::collections::BTreeMap::<String, i64>::new();
     let mut normalized = Vec::<serde_json::Value>::new();
@@ -247,6 +282,24 @@ pub async fn create(
     let notification_items = normalized.clone();
     sqlx::query("INSERT INTO order_status_history(order_id,old_status,new_status,note,created_at) VALUES (?,'','new','تم إنشاء الطلب',?)")
         .bind(order_id).bind(now).execute(&mut *tx).await?;
+    let response = CreatedOrder {
+        order_id,
+        subtotal,
+        discount_code: applied,
+        discount_amount: discount,
+        shipping_fee: ship,
+        total,
+        status: "new".to_owned(),
+    };
+    let response_json = serde_json::to_string(&response)
+        .map_err(|_| AppError::Internal("تعذّر حفظ نتيجة الطلب."))?;
+    sqlx::query("INSERT INTO order_idempotency(idempotency_key,request_hash,response_json,created_at) VALUES(?,?,?,?)")
+        .bind(idempotency_key)
+        .bind(&request_hash)
+        .bind(response_json)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     tokio::spawn(async move {
         crate::services::notifications::notify_new_order(
@@ -259,18 +312,7 @@ pub async fn create(
         )
         .await;
     });
-    Ok((
-        axum::http::StatusCode::CREATED,
-        Json(CreatedOrder {
-            order_id,
-            subtotal,
-            discount_code: applied,
-            discount_amount: discount,
-            shipping_fee: ship,
-            total,
-            status: "new",
-        }),
-    ))
+    Ok((axum::http::StatusCode::CREATED, Json(response)))
 }
 
 pub async fn track(
