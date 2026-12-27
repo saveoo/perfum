@@ -24,25 +24,25 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 5. Back up the current production database outside the image and repository; verify restore on a separate staging volume.
 6. Confirm the persistent volume survives container replacement and that only one writer process is active for the SQLite file.
 7. Verify Altare's health check uses `/api/ready`, and configure log collection for structured tracing output.
-8. Do not cut over while staff management, image upload, Telegram notifications, dynamic SEO parity, and browser E2E remain unresolved.
+8. Do not cut over while staff mutations remain gated pending owner approval; image upload, Telegram delivery, dynamic SEO parity, and browser E2E still require staging verification.
 
 ## Rollback
 
 - Keep the Python deployment configuration and previous release artifact unchanged until the Rust release is approved.
 - Roll back the application binary/configuration only: stop Rust completely, then start the previous Python release against the same persistent database after rehearsing Python startup against a copy containing the additive `order_idempotency` table. Rust's current migration does not rewrite legacy tables, and retaining the same database preserves orders accepted during the Rust window.
 - Do not restore a pre-cutover database snapshot over a database that has accepted new orders unless those post-snapshot orders have first been reconciled; otherwise valid customer orders would be lost.
-- Rust startup verifies the legacy core tables, then applies versioned additive migrations `0001_order_idempotency.sql` and `0002_legacy_compat.sql`. It adds missing compatibility columns, auxiliary tables and indexes, extracts legacy gift-message text without discarding it, and backfills missing order-status history. It does not seed products, delete customer/order rows, or create a new empty store. Startup fails closed if required core tables are missing or a migration fails. Any future non-additive schema change requires a separately tested forward/rollback procedure.
+- Rust startup verifies the legacy core tables, then applies versioned additive migrations `0001_order_idempotency.sql` and `0002_legacy_compat.sql`, plus the `0003_notification_outbox.sql` delivery queue. It adds missing compatibility columns, auxiliary tables and indexes, extracts legacy gift-message text without discarding it, and backfills missing order-status history. It does not seed products, delete customer/order rows, or create a new empty store. Startup fails closed if required core tables are missing or a migration fails. Any future non-additive schema change requires a separately tested forward/rollback procedure.
 - Never delete the idempotency ledger or replace the persistent database during rollback.
 
 
 ## Telegram notification behavior
 
-Rust sends a Telegram order alert after the order and its line items commit successfully. It makes up to three in-memory delivery attempts. This is best-effort delivery, not a durable queue: a process crash between commit and successful send can lose an alert. Monitor structured warning logs and keep the legacy Python service available for rollback until a durable notification outbox is implemented and tested.
+Order creation writes a Telegram notification job to SQLite in the same transaction as the order. A background worker retries delivery with bounded exponential backoff, recovers jobs left processing after a crash, and retains sent/failed status. Delivery is at-least-once: a crash after Telegram accepts a message but before SQLite records success can cause a duplicate. Verify actual delivery and retry behavior in staging; never log the bot token or message contents.
 
 
 ## Additive startup migration for idempotent checkout
 
-The Rust service applies `rust/migrations/0001_order_idempotency.sql` and `rust/migrations/0002_legacy_compat.sql` automatically at startup, but this does not replace a backup-first rollout. Before a first deployment, take a consistent protected backup, start the candidate binary against a copy, verify the new table and unique key, and run a synthetic checkout. Only then schedule the cutover. Keep the pre-migration backup and the Python rollback service until Rust checkout and order tracking have passed staging tests.
+The Rust service applies `rust/migrations/0001_order_idempotency.sql`, `rust/migrations/0002_legacy_compat.sql`, and `rust/migrations/0003_notification_outbox.sql` automatically at startup, but this does not replace a backup-first rollout. Before a first deployment, take a consistent protected backup, start the candidate binary against a copy, verify the new table and unique key, and run a synthetic checkout. Only then schedule the cutover. Keep the pre-migration backup and the Python rollback service until Rust checkout and order tracking have passed staging tests.
 
 Example with the SQLite CLI (run from repository root; replace the path with the protected
 staging copy, never a guessed production path):
@@ -50,6 +50,7 @@ staging copy, never a guessed production path):
 ```sh
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0001_order_idempotency.sql
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0002_legacy_compat.sql
+sqlite3 /protected/staging-copy/saja.db < rust/migrations/0003_notification_outbox.sql
 sqlite3 /protected/staging-copy/saja.db \
   "SELECT name FROM sqlite_master WHERE type='table' AND name='order_idempotency';"
 ```
