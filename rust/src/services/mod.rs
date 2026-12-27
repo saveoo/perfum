@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod admin_communication;
 pub mod admin_customers;
 pub mod admin_orders;
 pub mod admin_products;
@@ -10,4 +11,3 @@ pub mod orders;
 pub mod products;
 pub mod reviews;
 pub mod settings;
-pub mod admin_communication;
