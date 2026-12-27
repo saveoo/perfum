@@ -92,6 +92,7 @@ pub async fn summary(
         let total: i64 = row.try_get("total").unwrap_or(0);
         let created: String = row.try_get("created_at")?;
         let parsed = DateTime::parse_from_rfc3339(&created)
+            .ok()
             .map(|value| value.with_timezone(&Cairo).date_naive());
         let naive = NaiveDateTime::parse_from_str(&created, "%Y-%m-%d %H:%M:%S")
             .or_else(|_| NaiveDateTime::parse_from_str(&created, "%Y-%m-%dT%H:%M:%S"));
