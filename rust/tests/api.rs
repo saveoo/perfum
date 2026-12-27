@@ -432,3 +432,76 @@ async fn admin_customer_search_groups_orders_and_excludes_cancelled_spend() {
     assert_eq!(json["customers"][0]["ordersCount"], 2);
     assert_eq!(json["customers"][0]["totalSpent"], 500);
 }
+
+
+#[tokio::test]
+async fn admin_product_create_update_and_archive_preserve_records() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE admin_sessions (
+            token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
+        )",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "CREATE TABLE admin_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER, actor_name TEXT NOT NULL,
+            actor_role TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+        )",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "CREATE TABLE products (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, family TEXT NOT NULL,
+            badge TEXT NOT NULL DEFAULT '', image TEXT NOT NULL, short_notes TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '', story TEXT NOT NULL DEFAULT '',
+            top_notes TEXT NOT NULL DEFAULT '', heart_notes TEXT NOT NULL DEFAULT '', base_notes TEXT NOT NULL DEFAULT '',
+            longevity INTEGER NOT NULL DEFAULT 80, sillage INTEGER NOT NULL DEFAULT 70,
+            price_50 INTEGER NOT NULL, price_100 INTEGER NOT NULL, stock INTEGER NOT NULL,
+            featured INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0
+        )",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role)
+         VALUES('product-admin','2026-01-01','2099-01-01','مالك','owner')",
+    ).execute(&pool).await.unwrap();
+
+    let response = app(pool.clone())
+        .oneshot(Request::builder()
+            .method(Method::POST)
+            .uri("/api/admin/products")
+            .header("authorization","Bearer product-admin")
+            .header("content-type","application/json")
+            .body(Body::from(r#"{"id":"test-oud","name":"عود تجريبي","price50":450,"price100":800,"stock":12}"#))
+            .unwrap()).await.unwrap();
+    assert_eq!(response.status(), 201);
+    let created = json_body(response).await;
+    assert_eq!(created["product"]["id"], "test-oud");
+
+    let response = app(pool.clone())
+        .oneshot(Request::builder()
+            .method(Method::PATCH)
+            .uri("/api/admin/products/test-oud")
+            .header("authorization","Bearer product-admin")
+            .header("content-type","application/json")
+            .body(Body::from(r#"{"price50":500,"featured":true}"#))
+            .unwrap()).await.unwrap();
+    assert_eq!(response.status(), 200);
+    let updated = json_body(response).await;
+    assert_eq!(updated["product"]["prices"]["50"], 500);
+    assert_eq!(updated["product"]["featured"], true);
+
+    let response = app(pool.clone())
+        .oneshot(Request::builder()
+            .method(Method::DELETE)
+            .uri("/api/admin/products/test-oud")
+            .header("authorization","Bearer product-admin")
+            .body(Body::empty())
+            .unwrap()).await.unwrap();
+    assert_eq!(response.status(), 200);
+    let archived: i64 = sqlx::query_scalar("SELECT archived FROM products WHERE id='test-oud'")
+        .fetch_one(&pool).await.unwrap();
+    assert_eq!(archived, 1);
+    let audit_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_audit_log")
+        .fetch_one(&pool).await.unwrap();
+    assert_eq!(audit_count, 3);
+}
