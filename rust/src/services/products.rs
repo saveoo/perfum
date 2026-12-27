@@ -128,7 +128,7 @@ async fn list_from_pool(
     Ok(products)
 }
 
-fn map_product(row: &SqliteRow) -> Result<PublicProduct, sqlx::Error> {
+pub(crate) fn map_product(row: &SqliteRow) -> Result<PublicProduct, sqlx::Error> {
     Ok(PublicProduct {
         id: row.try_get("id")?,
         name: row.try_get("name")?,
