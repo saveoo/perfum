@@ -39,7 +39,7 @@ DB_PATH = BASE_DIR / "saja.db"
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT") or os.environ.get("SERVER_PORT") or "8000")
 ADMIN_PASSWORD = os.environ.get("SAJA_ADMIN_PASS", "").strip()
-ANALYTICS_ENABLED = os.environ.get("SAJA_ANALYTICS_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+ANALYTICS_ENABLED = os.environ.get("SAJA_ANALYTICS_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 TRUSTED_PROXY_IPS = tuple(ip.strip() for ip in os.environ.get("SAJA_TRUSTED_PROXY_IPS", "").split(",") if ip.strip())
@@ -561,6 +561,8 @@ def init_db() -> None:
         conn.execute("DELETE FROM admin_sessions WHERE expires_at = '' OR expires_at <= ?", (utc_now(),))
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
+        if ANALYTICS_ENABLED:
+            conn.execute("INSERT OR IGNORE INTO analytics_meta (id, start_date) VALUES (1, ?)", (datetime.now(CAIRO_TZ).date().isoformat(),))
 
         now = utc_now()
         if conn.execute("SELECT COUNT(*) FROM products").fetchone()[0] == 0:
