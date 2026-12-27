@@ -174,7 +174,11 @@ fn render_product_seo(document: &str, product: &ProductSeo<'_>) -> String {
         "https://perfum.go.altare.global/product.html?id={}",
         url_component(product_id)
     );
-    let image = image.trim();
+    let image = if image.trim().is_empty() {
+        "images/hero-oud.jpg"
+    } else {
+        image.trim()
+    };
     let image_url = if image.starts_with("https://") {
         image.to_owned()
     } else {
