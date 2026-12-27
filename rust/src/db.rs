@@ -35,12 +35,11 @@ pub async fn apply_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
     let mut tx = pool.begin().await?;
 
     for table in ["products", "orders"] {
-        let exists: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
-        )
-        .bind(table)
-        .fetch_one(&mut *tx)
-        .await?;
+        let exists: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?")
+                .bind(table)
+                .fetch_one(&mut *tx)
+                .await?;
         anyhow::ensure!(
             exists == 1,
             "legacy database is missing required table '{table}'; refusing automatic initialization"
@@ -230,12 +229,11 @@ mod tests {
         assert_eq!(order.get::<String, _>("gift_message"), "عيد ميلاد سعيد");
         assert_eq!(order.get::<i64, _>("is_gift"), 1);
 
-        let history_count: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM order_status_history WHERE order_id=41",
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+        let history_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM order_status_history WHERE order_id=41")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(history_count, 1);
 
         let idempotency_table_count: i64 = sqlx::query_scalar(
