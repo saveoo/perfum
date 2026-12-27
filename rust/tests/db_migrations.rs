@@ -72,12 +72,10 @@ async fn rust_migrations_preserve_legacy_rows_and_extract_gift_message_losslessl
 
     apply_migrations(&pool).await.unwrap();
 
-    let order = sqlx::query(
-        "SELECT id,status,notes,gift_message,is_gift FROM orders WHERE id=41",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let order = sqlx::query("SELECT id,status,notes,gift_message,is_gift FROM orders WHERE id=41")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     use sqlx::Row;
     assert_eq!(order.try_get::<i64, _>("id").unwrap(), 41);
     assert_eq!(order.try_get::<String, _>("status").unwrap(), "shipped");
@@ -88,18 +86,16 @@ async fn rust_migrations_preserve_legacy_rows_and_extract_gift_message_losslessl
     );
     assert_eq!(order.try_get::<i64, _>("is_gift").unwrap(), 1);
 
-    let product_stock: i64 =
-        sqlx::query_scalar("SELECT stock FROM products WHERE id='legacy-oud'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let product_stock: i64 = sqlx::query_scalar("SELECT stock FROM products WHERE id='legacy-oud'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(product_stock, 17);
 
-    let coupon_percent: i64 =
-        sqlx::query_scalar("SELECT percent FROM coupons WHERE code='OLD10'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let coupon_percent: i64 = sqlx::query_scalar("SELECT percent FROM coupons WHERE code='OLD10'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(coupon_percent, 10);
 
     let history_count: i64 =
@@ -117,11 +113,10 @@ async fn rust_legacy_migrations_are_safe_to_run_twice() {
     apply_migrations(&pool).await.unwrap();
     apply_migrations(&pool).await.unwrap();
 
-    let order_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE id=41")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let order_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders WHERE id=41")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     let history_count: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM order_status_history WHERE order_id=41")
             .fetch_one(&pool)
