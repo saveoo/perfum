@@ -2,8 +2,8 @@ use std::{collections::HashSet, env};
 
 use axum::{
     Json,
-    extract::State,
-    http::{Request, StatusCode, header},
+    extract::{Extension, State},
+    http::{HeaderMap, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -15,7 +15,7 @@ use pbkdf2::pbkdf2_hmac;
 use rand::{RngCore, rngs::OsRng};
 use serde::{Deserialize, Serialize};
 use sha1::Sha1;
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 use sqlx::Row;
 use subtle::ConstantTimeEq;
 
@@ -182,11 +182,7 @@ pub async fn login(
     }))
 }
 
-pub async fn me(request: axum::extract::Request) -> Result<Json<MeResponse>, AppError> {
-    let actor = request
-        .extensions()
-        .get::<AdminActor>()
-        .ok_or(AppError::Unauthorized("جلسة الإدارة غير صالحة."))?;
+pub async fn me(Extension(actor): Extension<AdminActor>) -> Result<Json<MeResponse>, AppError> {
     let permissions = role_permissions(&actor.role);
     Ok(Json(MeResponse {
         authenticated: true,
@@ -200,30 +196,24 @@ pub async fn me(request: axum::extract::Request) -> Result<Json<MeResponse>, App
 
 pub async fn logout(
     State(state): State<AppState>,
-    request: axum::extract::Request,
+    headers: HeaderMap,
+    Extension(actor): Extension<AdminActor>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let token = bearer(request.headers()).unwrap_or_default();
+    let token = bearer(&headers).unwrap_or_default();
     if !token.is_empty() {
-        let actor = request.extensions().get::<AdminActor>().cloned();
         sqlx::query("DELETE FROM admin_sessions WHERE token=?")
             .bind(token)
             .execute(&state.db)
             .await?;
-        if let Some(actor) = actor {
-            audit(&state.db, &actor, "admin_logout", "").await?;
-        }
+        audit(&state.db, &actor, "admin_logout", "").await?;
     }
     Ok(Json(serde_json::json!({"ok":true})))
 }
 
 pub async fn totp_setup(
     State(state): State<AppState>,
-    request: axum::extract::Request,
+    Extension(actor): Extension<AdminActor>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let actor = request
-        .extensions()
-        .get::<AdminActor>()
-        .ok_or(AppError::Unauthorized("جلسة الإدارة غير صالحة."))?;
     if actor.role != "owner" {
         return Err(AppError::Forbidden("هذا الإجراء متاح لمالك المتجر فقط."));
     }
@@ -243,13 +233,9 @@ pub async fn totp_setup(
 
 pub async fn totp_verify(
     State(state): State<AppState>,
-    request: axum::extract::Request,
+    Extension(actor): Extension<AdminActor>,
     Json(input): Json<TotpCode>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let actor = request
-        .extensions()
-        .get::<AdminActor>()
-        .ok_or(AppError::Unauthorized("جلسة الإدارة غير صالحة."))?;
     if actor.role != "owner" {
         return Err(AppError::Forbidden("هذا الإجراء متاح لمالك المتجر فقط."));
     }
