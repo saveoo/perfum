@@ -183,7 +183,7 @@ fn render_product_seo(document: &str, product: &ProductSeo<'_>) -> String {
             image.trim_start_matches('/')
         )
     };
-    let prices = [price_50, price_100]
+    let prices = [*price_50, *price_100]
         .into_iter()
         .filter(|p| *p > 0)
         .collect::<Vec<_>>();
@@ -204,7 +204,7 @@ fn render_product_seo(document: &str, product: &ProductSeo<'_>) -> String {
             "lowPrice":low,
             "highPrice":high,
             "offerCount":prices.len(),
-            "availability":if stock > 0 {"https://schema.org/InStock"} else {"https://schema.org/OutOfStock"},
+            "availability":if *stock > 0 {"https://schema.org/InStock"} else {"https://schema.org/OutOfStock"},
             "url":canonical.clone()
         });
     }
@@ -500,7 +500,7 @@ mod tests {
 
 #[cfg(test)]
 mod seo_tests {
-    use super::render_product_seo;
+    use super::{render_product_seo, ProductSeo};
 
     #[test]
     fn product_seo_includes_escaped_metadata_and_structured_offer() {
