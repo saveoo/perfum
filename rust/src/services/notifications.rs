@@ -4,24 +4,26 @@ use chrono::{SecondsFormat, Utc};
 use serde_json::Value;
 use sqlx::{Row, SqlitePool};
 
+struct OrderAlert<'a> {
+    order_id: i64,
+    name: &'a str,
+    phone: &'a str,
+    governorate: &'a str,
+    total: i64,
+    items: &'a [Value],
+}
+
 /// Build the Arabic Telegram order alert without exposing secrets or personal
 /// data to application logs. The message is capped below Telegram's text limit.
-fn order_message(
-    order_id: i64,
-    name: &str,
-    phone: &str,
-    governorate: &str,
-    total: i64,
-    items: &[Value],
-) -> String {
+fn order_message(alert: &OrderAlert<'_>) -> String {
     let mut lines = vec![
-        format!("طلب جديد #{order_id} — دار سَجَى"),
-        format!("العميل: {name} ({phone})"),
-        format!("المحافظة: {governorate}"),
-        format!("الإجمالي: {total} ج.م"),
+        format!("طلب جديد #{} — دار سَجَى", alert.order_id),
+        format!("العميل: {} ({})", alert.name, alert.phone),
+        format!("المحافظة: {}", alert.governorate),
+        format!("الإجمالي: {} ج.م", alert.total),
         "المنتجات:".to_owned(),
     ];
-    for item in items {
+    for item in alert.items {
         let product = item.get("name").and_then(Value::as_str).unwrap_or("منتج");
         let size = item
             .get("size")
@@ -125,17 +127,15 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let items: Vec<Value> = serde_json::from_str(&items_json).unwrap_or_default();
     tx.commit().await?;
 
-    let sent = send_order_alert(
-        &token,
-        &chat_id,
+    let alert = OrderAlert {
         order_id,
-        &name,
-        &phone,
-        &governorate,
+        name: &name,
+        phone: &phone,
+        governorate: &governorate,
         total,
-        &items,
-    )
-    .await;
+        items: &items,
+    };
+    let sent = send_order_alert(&token, &chat_id, &alert).await;
 
     let finished_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
     if sent {
@@ -188,16 +188,7 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-async fn send_order_alert(
-    token: &str,
-    chat_id: &str,
-    order_id: i64,
-    name: &str,
-    phone: &str,
-    governorate: &str,
-    total: i64,
-    items: &[Value],
-) -> bool {
+async fn send_order_alert(token: &str, chat_id: &str, alert: &OrderAlert<'_>) -> bool {
     if token.len() > 256
         || chat_id.len() > 128
         || token.chars().any(|ch| matches!(ch, '/' | '?' | '#'))
@@ -215,7 +206,7 @@ async fn send_order_alert(
             return false;
         }
     };
-    let message = order_message(order_id, name, phone, governorate, total, items);
+    let message = order_message(alert);
     let endpoint = format!("https://api.telegram.org/bot{token}/sendMessage");
     for attempt in 0..3 {
         let response = client
@@ -270,14 +261,15 @@ mod tests {
 
     #[test]
     fn order_alert_contains_order_summary_and_item_lines() {
-        let message = order_message(
-            42,
-            "عميل",
-            "01012345678",
-            "الجيزة",
-            950,
-            &[json!({"name":"عود سَجَى","size":"50","qty":2})],
-        );
+        let items = [json!({"name":"عود سَجَى","size":"50","qty":2})];
+        let message = order_message(&OrderAlert {
+            order_id: 42,
+            name: "عميل",
+            phone: "01012345678",
+            governorate: "الجيزة",
+            total: 950,
+            items: &items,
+        });
         assert!(message.contains("طلب جديد #42"));
         assert!(message.contains("العميل: عميل"));
         assert!(message.contains("الإجمالي: 950 ج.م"));
@@ -289,7 +281,14 @@ mod tests {
         let items = (0..200)
             .map(|i| json!({"name":format!("عطر طويل {i}"),"size":100,"qty":20}))
             .collect::<Vec<_>>();
-        let message = order_message(1, "عميل", "01012345678", "القاهرة", 1000, &items);
+        let message = order_message(&OrderAlert {
+            order_id: 1,
+            name: "عميل",
+            phone: "01012345678",
+            governorate: "القاهرة",
+            total: 1000,
+            items: &items,
+        });
         assert!(message.chars().count() <= 3900);
     }
 }
