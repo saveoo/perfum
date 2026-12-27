@@ -37,3 +37,32 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 ## Telegram notification behavior
 
 Rust sends a Telegram order alert after the order and its line items commit successfully. It makes up to three in-memory delivery attempts. This is best-effort delivery, not a durable queue: a process crash between commit and successful send can lose an alert. Monitor structured warning logs and keep the legacy Python service available for rollback until a durable notification outbox is implemented and tested.
+
+
+## Mandatory additive migration before idempotent checkout
+
+The Rust checkout endpoint now requires the `order_idempotency` table. Before deploying this
+revision to any existing database:
+
+1. Stop writes to the target database or take a consistent SQLite backup using the SQLite backup
+   API / `VACUUM INTO` to a protected location.
+2. Inspect the backup and confirm it can be opened.
+3. Apply `rust/migrations/0001_order_idempotency.sql` to the backup first.
+4. Verify the table and unique primary key exist, then rehearse application startup and a synthetic
+   checkout against that migrated copy.
+5. Only after successful verification, schedule the same additive migration against the live
+   database during a controlled maintenance window.
+6. Keep the pre-migration backup and the Python rollback service until Rust checkout and order
+   tracking have passed staging tests.
+
+Example with the SQLite CLI (run from repository root; replace the path with the protected
+staging copy, never a guessed production path):
+
+```sh
+sqlite3 /protected/staging-copy/saja.db < rust/migrations/0001_order_idempotency.sql
+sqlite3 /protected/staging-copy/saja.db \
+  "SELECT name FROM sqlite_master WHERE type='table' AND name='order_idempotency';"
+```
+
+This migration creates only a new table and index. It does not rewrite existing order or customer
+rows. Do not deploy the idempotent checkout handler before this migration is applied.
