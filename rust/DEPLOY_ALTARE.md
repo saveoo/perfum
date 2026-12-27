@@ -94,3 +94,14 @@ This does **not** verify the actual Altare service, domain routing, platform env
 - Record a rollback rehearsal and obtain owner approval before production cutover.
 
 The old Python deployment configuration remains untouched as the rollback path.
+
+## Latest verification addendum — 2026-12-28
+
+This addendum supersedes earlier CI status notes. [GitHub Actions run 52188278221](https://github.com/saveoo/perfum/actions/runs/52188278221) completed successfully at commit `ba12a13df1369c1ac084bf89449e6fee649f2c9c`.
+
+- Rust format, Clippy, unit/integration tests and release build passed.
+- Synthetic SQLite backup, integrity, isolated restore, value comparison and retention passed.
+- All six Playwright desktop/mobile journeys passed. [Report artifact](https://github.com/saveoo/perfum/actions/runs/52188278221/artifacts/18007068322).
+- Docker production build, runtime image exclusion checks and synthetic persistent-volume container smoke test passed, including container restart and persisted stock.
+- HTTP request-ID middleware is now enabled. Each request receives a generated 128-bit hex `X-Request-ID` response header; caller-supplied IDs are replaced. The tracing span records method and request ID only (not URL/query/body), and the subscriber emits structured JSON logs.
+- No Altare service, production database, production traffic, real Telegram token or live deployment was accessed. Staging remains unverified.

@@ -45,3 +45,14 @@ The backup test creates a disposable SQLite database in WAL mode, creates a cons
 Telegram outbox tests use an in-process mock HTTP endpoint and cover HTTP 429, HTTP 5xx, timeouts, persisted retry scheduling and recovery of a stale `processing` claim after restart. Synthetic order/outbox records are isolated in an in-memory SQLite database.
 
 A new HTTP-level role-boundary test was added after that successful run and the full workflow, including Docker verification, subsequently passed in run 52186912582. These tests do not establish compatibility with every historical production schema. That requires a protected staging copy, explicit authorization and rollback rehearsal. Never use a live database for migration tests.
+
+## Latest verification addendum — 2026-12-28
+
+This addendum supersedes earlier CI status notes. [GitHub Actions run 52188278221](https://github.com/saveoo/perfum/actions/runs/52188278221) completed successfully at commit `ba12a13df1369c1ac084bf89449e6fee649f2c9c`.
+
+- Rust format, Clippy, unit/integration tests and release build passed.
+- Synthetic SQLite backup, integrity, isolated restore, value comparison and retention passed.
+- All six Playwright desktop/mobile journeys passed. [Report artifact](https://github.com/saveoo/perfum/actions/runs/52188278221/artifacts/18007068322).
+- Docker production build, runtime image exclusion checks and synthetic persistent-volume container smoke test passed, including container restart and persisted stock.
+- HTTP request-ID middleware is now enabled. Each request receives a generated 128-bit hex `X-Request-ID` response header; caller-supplied IDs are replaced. The tracing span records method and request ID only (not URL/query/body), and the subscriber emits structured JSON logs.
+- No Altare service, production database, production traffic, real Telegram token or live deployment was accessed. Staging remains unverified.
