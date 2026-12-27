@@ -38,6 +38,21 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin", any(admin::not_found))
         .route("/api/admin/me", get(admin::me))
         .route("/api/admin/orders", get(admin_orders::list))
+        .route("/api/admin/messages", get(admin_communication::messages))
+        .route(
+            "/api/admin/messages/{id}",
+            axum::routing::patch(admin_communication::update_message)
+                .delete(admin_communication::delete_message),
+        )
+        .route("/api/admin/newsletter", get(admin_communication::newsletter))
+        .route(
+            "/api/admin/newsletter/export",
+            get(admin_communication::export_newsletter),
+        )
+        .route(
+            "/api/admin/newsletter/{id}",
+            axum::routing::delete(admin_communication::delete_subscriber),
+        )
         .route(
             "/api/admin/products",
             get(admin_products::list).post(admin_products::create),
