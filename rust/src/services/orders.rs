@@ -289,7 +289,7 @@ pub async fn create(
     let notification_governorate = governorate.to_owned();
     let notification_items = normalized.clone();
     sqlx::query("INSERT INTO order_status_history(order_id,old_status,new_status,note,created_at) VALUES (?,'','new','تم إنشاء الطلب',?)")
-        .bind(order_id).bind(now).execute(&mut *tx).await?;
+        .bind(order_id).bind(&now).execute(&mut *tx).await?;
     let response = CreatedOrder {
         order_id,
         subtotal,
