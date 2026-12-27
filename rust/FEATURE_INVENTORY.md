@@ -80,3 +80,6 @@ The GitHub Actions Rust quality gate completed successfully on 2026-12-27: rustf
 
 
 - Order idempotency: checkout now sends a per-attempt random key retained in session storage across network failures. Rust hashes the complete request, reserves the SQLite writer before replay lookup, and stores the exact response in the same transaction as the order and stock decrement. Replays return the prior response without decrementing stock or notifying twice. Requires additive migration `0001_order_idempotency.sql`, applied idempotently at startup after the existing database file is verified. Rehearse against a protected backup before cutover.
+
+
+- Legacy SQLite compatibility: Rust startup now verifies required core tables, applies idempotency and legacy-compatibility migrations, adds the columns previously ensured by Python, creates auxiliary audit/analytics/history tables and indexes, and performs the legacy gift-message/history backfills transactionally. It refuses an empty or unrelated SQLite file and never seeds demo products.
