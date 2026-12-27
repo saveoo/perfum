@@ -188,6 +188,16 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     #[tokio::test]
+    async fn refuses_to_initialize_an_empty_database_file() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        assert!(apply_migrations(&pool).await.is_err());
+    }
+
+    #[tokio::test]
     async fn legacy_schema_migrations_are_additive_idempotent_and_preserve_gift_notes() {
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
