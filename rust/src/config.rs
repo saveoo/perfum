@@ -26,6 +26,11 @@ impl Config {
         anyhow::ensure!(!host.trim().is_empty(), "HOST must not be empty");
         anyhow::ensure!(port != 0, "PORT must be between 1 and 65535");
 
-        Ok(Self { host, port, database_path, static_dir })
+        Ok(Self {
+            host,
+            port,
+            database_path,
+            static_dir,
+        })
     }
 }

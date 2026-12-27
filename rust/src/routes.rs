@@ -5,7 +5,10 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use tower_http::{services::ServeDir, trace::TraceLayer};
 
-use crate::{error::AppError, services::{products, settings}};
+use crate::{
+    error::AppError,
+    services::{products, settings},
+};
 
 #[derive(Clone)]
 pub struct AppState {

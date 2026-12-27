@@ -1,8 +1,8 @@
 use std::{path::Path, time::Duration};
 
 use sqlx::{
-    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
     SqlitePool,
+    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 
 pub async fn connect(path: &Path) -> anyhow::Result<SqlitePool> {

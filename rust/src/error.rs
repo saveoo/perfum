@@ -22,10 +22,7 @@ impl IntoResponse for AppError {
             Self::NotFound => (StatusCode::NOT_FOUND, "العطر غير موجود."),
             Self::Database(error) => {
                 tracing::error!(%error, "database request failed");
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "تعذّر إتمام الطلب حالياً.",
-                )
+                (StatusCode::INTERNAL_SERVER_ERROR, "تعذّر إتمام الطلب حالياً.")
             }
         };
         (status, Json(ErrorBody { error: message })).into_response()

@@ -90,11 +90,9 @@ async fn list_from_pool(
     query: &ProductQuery,
 ) -> Result<Vec<PublicProduct>, AppError> {
     // Tolerate legacy SQLite schemas where optional columns were added by later app versions.
-    let rows = sqlx::query(
-        "SELECT * FROM products ORDER BY featured DESC, created_at ASC, id ASC",
-    )
-    .fetch_all(pool)
-    .await?;
+    let rows = sqlx::query("SELECT * FROM products ORDER BY featured DESC, created_at ASC, id ASC")
+        .fetch_all(pool)
+        .await?;
 
     let category = query.category.as_deref().unwrap_or_default().trim();
     let needle = query.q.as_deref().unwrap_or_default().trim().to_lowercase();
@@ -191,7 +189,9 @@ mod tests {
         .await
         .unwrap();
 
-        let all = list_from_pool(&pool, &ProductQuery::default()).await.unwrap();
+        let all = list_from_pool(&pool, &ProductQuery::default())
+            .await
+            .unwrap();
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].id, "visible");
         assert_eq!(all[0].prices.size_50, 500);

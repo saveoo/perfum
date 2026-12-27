@@ -10,9 +10,7 @@ pub struct SettingsResponse {
     settings: HashMap<String, String>,
 }
 
-pub async fn get_public(
-    State(state): State<AppState>,
-) -> Result<Json<SettingsResponse>, AppError> {
+pub async fn get_public(State(state): State<AppState>) -> Result<Json<SettingsResponse>, AppError> {
     let mut settings = default_settings();
     let rows = sqlx::query("SELECT key, value FROM settings")
         .fetch_all(&state.db)
