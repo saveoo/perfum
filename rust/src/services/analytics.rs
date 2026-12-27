@@ -177,7 +177,8 @@ pub async fn admin_summary(State(state): State<AppState>) -> Result<Json<Analyti
 }
 fn cairo_midnight_utc(day: chrono::NaiveDate) -> DateTime<Utc> {
     let local_midnight = day.and_hms_opt(0, 0, 0).expect("valid local midnight");
-    Cairo.from_local_datetime(&local_midnight)
+    Cairo
+        .from_local_datetime(&local_midnight)
         .earliest()
         .map(|local| local.with_timezone(&Utc))
         .unwrap_or_else(|| Utc.from_utc_datetime(&local_midnight))
