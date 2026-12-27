@@ -44,7 +44,7 @@ pub struct TotpCode {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct LoginResponse {
+pub struct LoginResponse {
     token: String,
     expires_at: String,
     actor: ActorResponse,
@@ -56,7 +56,7 @@ struct ActorResponse {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct MeResponse {
+pub struct MeResponse {
     authenticated: bool,
     actor: ActorResponse,
     permissions: Vec<&'static str>,
