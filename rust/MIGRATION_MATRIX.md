@@ -71,3 +71,11 @@ Admin roles are checked server-side. Unknown roles receive no permissions. All p
 ## Latest quality-gate result
 
 The Rust CI run passed formatting, Clippy, tests, and release compilation. This does not establish Docker image success, real legacy database compatibility, browser E2E, notification delivery, or production readiness.
+
+
+## Notification and upload status
+
+- New-order Telegram alerts are sent asynchronously after order commit, using the legacy environment variable names. They retry a bounded number of times and never log the bot token. Delivery is best-effort only; a durable outbox and restart recovery remain pending.
+- Product image upload is implemented through the legacy `dataUrl` JSON contract. The endpoint is protected by the catalog-write permission and the body limit is 8 MB.
+- Staff listing is implemented for owners only. Employee account creation/update remains gated pending explicit owner approval.
+- Analytics cleanup uses the actual Africa/Cairo timezone rules for seasonal cutoffs.
