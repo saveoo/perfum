@@ -413,3 +413,18 @@ mod session_retention_tests {
         assert_eq!(auth_events, 1);
     }
 }
+
+
+#[cfg(test)]
+mod cairo_timezone_tests {
+    use super::cairo_midnight_utc;
+    use chrono::NaiveDate;
+
+    #[test]
+    fn cairo_cutoff_tracks_winter_and_summer_utc_offsets() {
+        let winter = cairo_midnight_utc(NaiveDate::from_ymd_opt(2026, 1, 15).unwrap());
+        let summer = cairo_midnight_utc(NaiveDate::from_ymd_opt(2026, 7, 1).unwrap());
+        assert_eq!(winter.to_rfc3339(), "2026-01-14T22:00:00+00:00");
+        assert_eq!(summer.to_rfc3339(), "2026-06-30T21:00:00+00:00");
+    }
+}
