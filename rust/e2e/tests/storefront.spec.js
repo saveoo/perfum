@@ -88,3 +88,129 @@ test("customer and administrator sessions work with synthetic credentials", asyn
   });
   expect(summary.ok()).toBeTruthy();
 });
+
+
+test("administrator can operate every migrated non-employee module with synthetic data", async ({ page }) => {
+  const unauthorized = await page.request.get("/api/admin/orders");
+  expect(unauthorized.status()).toBe(401);
+
+  const login = await page.request.post("/api/admin/login", {
+    data: { password: "synthetic-admin-password" }
+  });
+  expect(login.ok()).toBeTruthy();
+  const { token } = await login.json();
+  const api = async (method, url, data) => page.request.fetch(url, {
+    method,
+    headers: { Authorization: `Bearer ${token}` },
+    ...(data === undefined ? {} : { data })
+  });
+
+  const dashboard = await api("GET", "/api/admin/summary");
+  expect(dashboard.ok()).toBeTruthy();
+  expect((await dashboard.json()).productsCount).toBeGreaterThan(0);
+
+  const orderList = await api("GET", "/api/admin/orders?page=1&limit=25");
+  expect(orderList.ok()).toBeTruthy();
+  const orderPage = await orderList.json();
+  expect(orderPage.orders.length).toBeGreaterThan(0);
+  const orderId = orderPage.orders[0].id;
+
+  const detail = await api("GET", `/api/admin/orders/${orderId}`);
+  expect(detail.ok()).toBeTruthy();
+  expect((await detail.json()).order.id).toBe(orderId);
+
+  const status = await api("PATCH", `/api/admin/orders/${orderId}`, {
+    status: "confirmed",
+    note: "Synthetic E2E status change"
+  });
+  expect(status.ok()).toBeTruthy();
+
+  const note = await api("POST", `/api/admin/orders/${orderId}/notes`, {
+    note: "Synthetic internal E2E note"
+  });
+  expect(note.status()).toBe(201);
+  const detailAfterNote = await api("GET", `/api/admin/orders/${orderId}`);
+  expect(JSON.stringify((await detailAfterNote.json()).order.internalNotes))
+    .toContain("Synthetic internal E2E note");
+
+  const products = await api("GET", "/api/admin/products");
+  expect(products.ok()).toBeTruthy();
+  expect((await products.json()).products.length).toBeGreaterThan(0);
+
+  const createProduct = await api("POST", "/api/admin/products", {
+    id: "e2e-admin-product",
+    name: "منتج إدارة اصطناعي",
+    category: "oud",
+    family: "عود واختبار",
+    badge: "اختبار",
+    image: "images/hero-oud.jpg",
+    shortNotes: "اختبار",
+    description: "بيانات اصطناعية",
+    topNotes: "زعفران",
+    heartNotes: "ورد",
+    baseNotes: "عنبر",
+    price50: 250,
+    price100: 400,
+    stock: 9
+  });
+  expect(createProduct.status()).toBe(201);
+
+  const updateProduct = await api("PATCH", "/api/admin/products/e2e-admin-product", {
+    name: "منتج إدارة اصطناعي معدل",
+    stock: 7
+  });
+  expect(updateProduct.ok()).toBeTruthy();
+  expect((await updateProduct.json()).product.stock).toBe(7);
+
+  const archiveProduct = await api("DELETE", "/api/admin/products/e2e-admin-product");
+  expect(archiveProduct.ok()).toBeTruthy();
+  const archivedProducts = await api("GET", "/api/admin/products?archived=1");
+  expect(JSON.stringify(await archivedProducts.json())).toContain("e2e-admin-product");
+
+  const couponList = await api("GET", "/api/admin/coupons");
+  expect(couponList.ok()).toBeTruthy();
+  const createCoupon = await api("POST", "/api/admin/coupons", {
+    code: "E2E20",
+    percent: 20,
+    usageLimit: 3,
+    expiresAt: ""
+  });
+  expect(createCoupon.status()).toBe(201);
+  const updateCoupon = await api("PATCH", "/api/admin/coupons/E2E20", {
+    active: false,
+    percent: 15
+  });
+  expect(updateCoupon.ok()).toBeTruthy();
+  const deleteCoupon = await api("DELETE", "/api/admin/coupons/E2E20");
+  expect(deleteCoupon.ok()).toBeTruthy();
+
+  const customers = await api("GET", "/api/admin/customers");
+  expect(customers.ok()).toBeTruthy();
+  const customerPayload = await customers.json();
+  expect(JSON.stringify(customerPayload)).not.toMatch(/password_hash|totp_secret|session_token/i);
+
+  for (const endpoint of [
+    "/api/admin/messages",
+    "/api/admin/newsletter",
+    "/api/admin/reviews",
+    "/api/admin/reports",
+    "/api/admin/analytics",
+    "/api/admin/audit-log",
+    "/api/admin/auth-events",
+    "/api/admin/staff",
+    "/api/admin/orders/alerts"
+  ]) {
+    const response = await api("GET", endpoint);
+    expect(response.ok(), endpoint).toBeTruthy();
+  }
+
+  const staff = await api("GET", "/api/admin/staff");
+  expect(JSON.stringify(await staff.json())).not.toMatch(/password_hash|totp_secret/i);
+
+  const logout = await api("POST", "/api/admin/logout");
+  expect(logout.ok()).toBeTruthy();
+  const deniedAfterLogout = await page.request.get("/api/admin/summary", {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  expect(deniedAfterLogout.status()).toBe(401);
+});
