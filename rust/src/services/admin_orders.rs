@@ -357,11 +357,16 @@ pub async fn update_status(
     ))
 }
 
-
 fn csv_cell(value: &str) -> String {
-    let safe = if value.chars().next().is_some_and(|ch| matches!(ch, '=' | '+' | '-' | '@' | '\t' | '\r')) {
+    let safe = if value
+        .chars()
+        .next()
+        .is_some_and(|ch| matches!(ch, '=' | '+' | '-' | '@' | '\t' | '\r'))
+    {
         format!("'{value}")
-    } else { value.to_owned() };
+    } else {
+        value.to_owned()
+    };
     format!("\"{}\"", safe.replace('"', "\"\""))
 }
 
@@ -372,28 +377,42 @@ pub async fn export(
     let rows = sqlx::query(
         "SELECT id,customer_name,phone,governorate,address,subtotal,discount_code,discount_amount,shipping_fee,total,status,created_at FROM orders ORDER BY id DESC"
     ).fetch_all(&state.db).await?;
-    let mut csv = String::from("id,customer_name,phone,governorate,address,subtotal,discount_code,discount_amount,shipping_fee,total,status,created_at\r\n");
+    let mut csv = String::from(
+        "id,customer_name,phone,governorate,address,subtotal,discount_code,discount_amount,shipping_fee,total,status,created_at\r\n",
+    );
     for row in rows {
         let id: i64 = row.try_get("id")?;
         let values = [
-            row.try_get::<String,_>("customer_name")?,
-            row.try_get::<String,_>("phone")?,
-            row.try_get::<String,_>("governorate")?,
-            row.try_get::<String,_>("address")?,
-            row.try_get::<i64,_>("subtotal")?.to_string(),
-            row.try_get::<String,_>("discount_code").unwrap_or_default(),
-            row.try_get::<i64,_>("discount_amount").unwrap_or(0).to_string(),
-            row.try_get::<i64,_>("shipping_fee")?.to_string(),
-            row.try_get::<i64,_>("total")?.to_string(),
-            row.try_get::<String,_>("status")?,
-            row.try_get::<String,_>("created_at")?,
+            row.try_get::<String, _>("customer_name")?,
+            row.try_get::<String, _>("phone")?,
+            row.try_get::<String, _>("governorate")?,
+            row.try_get::<String, _>("address")?,
+            row.try_get::<i64, _>("subtotal")?.to_string(),
+            row.try_get::<String, _>("discount_code")
+                .unwrap_or_default(),
+            row.try_get::<i64, _>("discount_amount")
+                .unwrap_or(0)
+                .to_string(),
+            row.try_get::<i64, _>("shipping_fee")?.to_string(),
+            row.try_get::<i64, _>("total")?.to_string(),
+            row.try_get::<String, _>("status")?,
+            row.try_get::<String, _>("created_at")?,
         ];
         csv.push_str(&id.to_string());
-        for value in values { csv.push(','); csv.push_str(&csv_cell(&value)); }
+        for value in values {
+            csv.push(',');
+            csv.push_str(&csv_cell(&value));
+        }
         csv.push_str("\r\n");
     }
     let mut response = csv.into_response();
-    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/csv; charset=utf-8"));
-    response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment; filename=\"saja-orders.csv\""));
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    response.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"saja-orders.csv\""),
+    );
     Ok(response)
 }

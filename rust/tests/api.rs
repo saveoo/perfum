@@ -523,7 +523,6 @@ async fn admin_product_create_update_and_archive_preserve_records() {
     assert_eq!(audit_count, 3);
 }
 
-
 #[tokio::test]
 async fn support_staff_can_manage_messages_and_newsletter_with_audit_and_safe_csv() {
     let pool = test_pool().await;
@@ -532,7 +531,10 @@ async fn support_staff_can_manage_messages_and_newsletter_with_audit_and_safe_cs
             token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
             actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
         )",
-    ).execute(&pool).await.unwrap();
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "CREATE TABLE admin_audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER, actor_name TEXT NOT NULL,
@@ -545,83 +547,157 @@ async fn support_staff_can_manage_messages_and_newsletter_with_audit_and_safe_cs
             email TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, created_at TEXT NOT NULL,
             status TEXT NOT NULL DEFAULT 'new', replied_at TEXT NOT NULL DEFAULT ''
         )",
-    ).execute(&pool).await.unwrap();
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "CREATE TABLE newsletter (
             id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
         )",
-    ).execute(&pool).await.unwrap();
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role)
          VALUES('support-token','2026-01-01','2099-01-01','موظف الدعم','support')",
-    ).execute(&pool).await.unwrap();
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO messages(id,name,phone,email,message,created_at) VALUES
          (7,'زائر','01012345678','','استفسار','2026-12-20')",
-    ).execute(&pool).await.unwrap();
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO newsletter(id,email,created_at) VALUES
          (3,'=HYPERLINK(https://evil.example)','2026-12-21'),
          (4,'safe@example.com','2026-12-22')",
-    ).execute(&pool).await.unwrap();
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
-    let response = app(pool.clone()).oneshot(
-        Request::builder().uri("/api/admin/messages")
-            .header("authorization","Bearer support-token").body(Body::empty()).unwrap()
-    ).await.unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/messages")
+                .header("authorization", "Bearer support-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
     let json = json_body(response).await;
     assert_eq!(json["messages"][0]["status"], "new");
 
-    let response = app(pool.clone()).oneshot(
-        Request::builder().method(Method::PATCH).uri("/api/admin/messages/7")
-            .header("authorization","Bearer support-token")
-            .header("content-type","application/json")
-            .body(Body::from(r#"{"status":"replied"}"#)).unwrap()
-    ).await.unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::PATCH)
+                .uri("/api/admin/messages/7")
+                .header("authorization", "Bearer support-token")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"status":"replied"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
-    let status: String = sqlx::query_scalar("SELECT status FROM messages WHERE id=7").fetch_one(&pool).await.unwrap();
-    let replied_at: String = sqlx::query_scalar("SELECT replied_at FROM messages WHERE id=7").fetch_one(&pool).await.unwrap();
+    let status: String = sqlx::query_scalar("SELECT status FROM messages WHERE id=7")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let replied_at: String = sqlx::query_scalar("SELECT replied_at FROM messages WHERE id=7")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(status, "replied");
     assert!(!replied_at.is_empty());
 
-    let response = app(pool.clone()).oneshot(
-        Request::builder().method(Method::DELETE).uri("/api/admin/messages/7")
-            .header("authorization","Bearer support-token").body(Body::empty()).unwrap()
-    ).await.unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri("/api/admin/messages/7")
+                .header("authorization", "Bearer support-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
-    let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE id=7").fetch_one(&pool).await.unwrap();
+    let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE id=7")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(remaining, 0);
 
-    let response = app(pool.clone()).oneshot(
-        Request::builder().uri("/api/admin/newsletter/export")
-            .header("authorization","Bearer support-token").body(Body::empty()).unwrap()
-    ).await.unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/newsletter/export")
+                .header("authorization", "Bearer support-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
-    assert_eq!(response.headers().get("content-type").unwrap(), "text/csv; charset=utf-8");
+    assert_eq!(
+        response.headers().get("content-type").unwrap(),
+        "text/csv; charset=utf-8"
+    );
     let body = response.into_body().collect().await.unwrap().to_bytes();
     let csv = String::from_utf8(body.to_vec()).unwrap();
     assert!(csv.contains("'=HYPERLINK"));
     assert!(csv.contains("safe@example.com"));
 
-    let response = app(pool.clone()).oneshot(
-        Request::builder().method(Method::DELETE).uri("/api/admin/newsletter/4")
-            .header("authorization","Bearer support-token").body(Body::empty()).unwrap()
-    ).await.unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri("/api/admin/newsletter/4")
+                .header("authorization", "Bearer support-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
-    let audit_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_audit_log").fetch_one(&pool).await.unwrap();
+    let audit_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(audit_count, 3);
 }
 
 #[tokio::test]
 async fn orders_and_customers_admin_exports_are_not_public() {
     let pool = test_pool().await;
-    let response = app(pool.clone()).oneshot(
-        Request::builder().uri("/api/admin/orders/export").body(Body::empty()).unwrap()
-    ).await.unwrap();
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/orders/export")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 401);
-    let response = app(pool).oneshot(
-        Request::builder().uri("/api/admin/customers/export").body(Body::empty()).unwrap()
-    ).await.unwrap();
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/customers/export")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     assert_eq!(response.status(), 401);
 }
