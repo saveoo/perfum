@@ -234,3 +234,42 @@ test("administrator can operate every migrated non-employee module with syntheti
   });
   expect(deniedAfterLogout.status()).toBe(401);
 });
+
+
+test("customer completes the real checkout form with valid and invalid coupons", async ({ page }, testInfo) => {
+  const email = `e2e-checkout-${Date.now()}-${testInfo.retry}@example.test`;
+  const registration = await page.request.post("/api/auth/register", {
+    data: {
+      name: "عميل إتمام اختبار",
+      email,
+      password: "Synthetic-E2E-Password-2026"
+    }
+  });
+  expect(registration.status()).toBe(201);
+
+  await page.goto("/shop.html");
+  await page.locator('[data-add="test-oud"]').click();
+  await expect(page.locator("#cart-count")).toHaveText("1");
+  await page.goto("/checkout.html");
+  await expect(page.locator("#order-form")).toBeVisible();
+
+  await page.locator('input[name="phone"]').fill("01012345678");
+  await page.locator('select[name="governorate"]').selectOption({ label: "الجيزة" });
+  await page.locator('textarea[name="address"]').fill("الجيزة، شارع اختبار الحاوية، عمارة 10، شقة 2");
+
+  await page.locator("#coupon-input").fill("INVALID-E2E");
+  await page.locator("#coupon-btn").click();
+  await expect(page.locator("#coupon-feedback")).toContainText(/غير|صالح|كوبون/);
+
+  await page.locator("#coupon-input").fill("TEST10");
+  await page.locator("#coupon-btn").click();
+  await expect(page.locator("#coupon-feedback")).toContainText("تم تطبيق خصم");
+  await expect(page.locator("#summary-totals")).toContainText("خصم");
+
+  await page.locator("#order-submit").click();
+  await expect(page.locator("#checkout-root")).toContainText("تم تسجيل طلبك");
+  const trackingLink = page.locator('#checkout-root a[href^="track.html"]');
+  await expect(trackingLink).toBeVisible();
+  await trackingLink.click();
+  await expect(page.locator("body")).toContainText(/طلب|تتبّع|حالة/);
+});
