@@ -25,4 +25,12 @@ if "$script" restore "$backup" "$restored" >/dev/null 2>&1; then
   exit 1
 fi
 test "$(sqlite3 "$restored" 'PRAGMA integrity_check;')" = "ok"
-echo "SQLite backup/restore test passed"
+
+# Exercise retention pruning with three distinct timestamped snapshots and a limit of two.
+sleep 1
+"$script" backup "$db" "$tmp/backups" 2 >/dev/null
+sleep 1
+"$script" backup "$db" "$tmp/backups" 2 >/dev/null
+test "$(find "$tmp/backups" -maxdepth 1 -type f -name 'saja-*.sqlite' | wc -l | tr -d ' ')" = "2"
+test "$(find "$tmp/backups" -maxdepth 1 -type f -name 'saja-*.sqlite.meta' | wc -l | tr -d ' ')" = "2"
+echo "SQLite backup/restore and retention test passed"
