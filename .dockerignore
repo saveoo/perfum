@@ -1,0 +1,22 @@
+# Never bake runtime data, credentials, or local build outputs into images.
+**/.git
+**/.env
+**/.env.*
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.db-shm
+**/*.db-wal
+**/backups/
+**/target/
+**/*.log
+
+# The container only needs the existing public storefront and its assets.
+saja-perfumes/*.py
+saja-perfumes/tests/
+saja-perfumes/*.md
+saja-perfumes/requirements.txt
+saja-perfumes/render.yaml
+saja-perfumes/Dockerfile
+saja-perfumes/CNAME
+saja-perfumes/.gitignore

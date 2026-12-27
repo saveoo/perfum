@@ -1,0 +1,22 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite data (existing tracked database is intentionally not removed here)
+saja.db
+saja.db-shm
+saja.db-wal
+
+# Backups and generated archives
+backups/
+*.zip
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local logs
+*.log

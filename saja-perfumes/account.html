@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حسابي — سَجَى</title>
+  <meta name="description" content="حسابك وطلباتك وتقييمات مشترياتك من دار سَجَى للعطور." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@dawod/thmanyah-font-web/index.css" />
+  <link rel="stylesheet" href="styles.css?v=20261227-nav-motion" />
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%231c1a17%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2736%27 text-anchor=%27middle%27 fill=%27%23f6f5f1%27 font-family=%27serif%27%3E%D8%B3%3C/text%3E%3C/svg%3E" />
+</head>
+<body class="account-page">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="سَجَى - الصفحة الرئيسية">
+        <span class="brand-name">سَجَى</span><span class="brand-sub">دار عطور</span>
+      </a>
+      <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a href="index.html">الرئيسية</a>
+        <a href="shop.html">المجموعة</a>
+        <a href="track.html">تتبّع طلبك</a>
+        <a href="about.html">قصتنا</a>
+        
+      </nav>
+      <div class="header-actions"></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-head">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="مسار التنقل">
+          <a href="index.html">الرئيسية</a><span>/</span><span aria-current="page">حسابي</span>
+        </nav>
+        <h1 class="page-title">حسابك في سَجَى</h1>
+        <p class="section-sub">طلباتك وتقييماتك الموثّقة في مكان واحد.</p>
+      </div>
+    </section>
+    <section class="section" style="padding-top:36px;">
+      <div class="container account-shell" id="account-root">
+        <div class="account-panel"><p class="account-note">جارٍ تحميل حسابك...</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand"><span class="brand-name">سَجَى</span><p>دار عطور نيش معاصرة — القاهرة، مصر.</p></div>
+      <div class="footer-links">
+        <a href="index.html">الرئيسية</a><a href="shop.html">المجموعة</a>
+        <a href="shipping.html">الشحن والاستبدال</a><a href="privacy.html">الخصوصية</a>
+      </div>
+      <p class="footer-copy">© 2026 دار سَجَى للعطور. جميع الحقوق محفوظة.</p>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const root = document.getElementById("account-root");
+      const params = new URLSearchParams(location.search);
+      const requestedNext = params.get("next") || "";
+      const next = requestedNext === "checkout.html" || /^product\.html\?id=[a-z0-9-]+$/.test(requestedNext)
+        ? requestedNext : "";
+      const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[ch]);
+      const statusLabels = {
+        new: "طلب جديد", confirmed: "تم التأكيد", shipped: "تم الشحن",
+        delivered: "تم التسليم", cancelled: "ملغي"
+      };
+      const money = (value) => Number(value || 0).toLocaleString("en-US") + " ج.م";
+
+      async function api(path, body) {
+        const response = await fetch(path, {
+          method: body ? "POST" : "GET",
+          headers: body ? { "Content-Type": "application/json" } : {},
+          body: body ? JSON.stringify(body) : undefined
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "تعذّر إتمام العملية.");
+        return data;
+      }
+
+      function showAuth(mode = "login", error = "") {
+        root.innerHTML = `
+          <section class="account-panel account-auth-panel">
+            <p class="account-auth-kicker">مساحتك الخاصة في سَجَى</p>
+            <h2>مرحباً بك في دار سَجَى</h2>
+            <p class="account-note">أنشئ حساباً لتتمكن من متابعة طلباتك وإضافة تقييم بعد استلام العطر الذي طلبته.</p>
+            <div class="account-tabs" role="tablist" aria-label="اختيار الدخول أو التسجيل">
+              <button class="account-tab ${mode === "login" ? "is-active" : ""}" type="button" data-mode="login">تسجيل الدخول</button>
+              <button class="account-tab ${mode === "register" ? "is-active" : ""}" type="button" data-mode="register">إنشاء حساب</button>
+            </div>
+            <p class="form-feedback is-error" id="account-error" role="alert">${escapeHtml(error)}</p>
+            <form class="account-form" id="login-form" ${mode !== "login" ? "hidden" : ""}>
+              <label class="field"><span>البريد الإلكتروني</span><input type="email" name="email" required autocomplete="email" maxlength="254" /></label>
+              <label class="field"><span>كلمة المرور</span><input type="password" name="password" required autocomplete="current-password" /></label>
+              <button class="btn btn-primary" type="submit">دخول إلى حسابي</button>
+            </form>
+            <form class="account-form" id="register-form" ${mode !== "register" ? "hidden" : ""}>
+              <label class="field"><span>الاسم</span><input type="text" name="name" required minlength="3" maxlength="80" autocomplete="name" /></label>
+              <label class="field"><span>البريد الإلكتروني</span><input type="email" name="email" required autocomplete="email" maxlength="254" /></label>
+              <label class="field"><span>كلمة المرور</span><input type="password" name="password" required minlength="10" maxlength="200" autocomplete="new-password" /><small>10 أحرف على الأقل.</small></label>
+              <button class="btn btn-primary" type="submit">إنشاء حساب مجاني</button>
+            </form>
+          </section>
+          <p class="account-note account-auth-footnote">نربط الطلب بحسابك حتى لا يتمكن من تقييم العطر إلا من طلبه واستلمه.</p>`;
+        root.querySelectorAll("[data-mode]").forEach((button) => button.addEventListener("click", () => showAuth(button.dataset.mode)));
+        root.querySelector("#login-form").addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const button = form.querySelector("button[type=submit]");
+          button.disabled = true;
+          try {
+            await api("/api/auth/login", { email: form.email.value, password: form.password.value });
+            window.dispatchEvent(new Event("saja:auth-change"));
+            if (next) location.replace(next); else await loadAccount();
+          } catch (error) {
+            root.querySelector("#account-error").textContent = error.message;
+            button.disabled = false;
+          }
+        });
+        root.querySelector("#register-form").addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const button = form.querySelector("button[type=submit]");
+          button.disabled = true;
+          try {
+            await api("/api/auth/register", {
+              name: form.elements.namedItem("name").value, email: form.elements.namedItem("email").value, password: form.elements.namedItem("password").value
+            });
+            window.dispatchEvent(new Event("saja:auth-change"));
+            if (next) location.replace(next); else await loadAccount();
+          } catch (error) {
+            root.querySelector("#account-error").textContent = error.message;
+            button.disabled = false;
+          }
+        });
+      }
+
+      async function loadAccount() {
+        try {
+          const data = await api("/api/auth/me");
+          if (!data.user) { showAuth(next ? "login" : "register"); return; }
+          const user = data.user;
+          const initial = escapeHtml(String(user.name || "س").trim().charAt(0) || "س");
+          root.innerHTML = `
+            <section class="account-panel account-profile-card">
+              <div class="account-profile-identity">
+                <div class="account-profile-avatar" aria-hidden="true">${initial}</div>
+                <div class="account-profile-copy">
+                  <p class="account-auth-kicker">مساحتك الخاصة في سَجَى</p>
+                  <h2>أهلاً، ${escapeHtml(user.name)}</h2>
+                  <p class="account-note">${escapeHtml(user.email)}</p>
+                </div>
+              </div>
+              <div class="account-profile-actions">
+                <a href="shop.html" class="btn btn-primary">تصفّح العطور</a>
+                <button class="btn btn-ghost" type="button" id="logout-btn">تسجيل الخروج</button>
+              </div>
+            </section>
+            <section class="account-panel">
+              <div class="account-orders-heading">
+                <h2>طلباتي</h2>
+                <span class="account-note">سجل مشترياتك من سَجَى</span>
+              </div>
+              <div id="account-orders"><p class="account-note">جارٍ تحميل الطلبات...</p></div>
+            </section>
+            <section class="account-panel">
+              <div class="account-orders-heading">
+                <h2>أمان الحساب</h2>
+                <span class="account-note">آخر أنشطة الدخول إلى حسابك</span>
+              </div>
+              <p class="account-note">نعرض هنا عنوان IP والجهاز المستخدم في عمليات الدخول الناجحة والخروج. نحتفظ بالسجلات الأمنية لمدة تصل إلى 180 يوماً.</p>
+              <div id="account-security-events"><p class="account-note">جارٍ تحميل سجل الأمان...</p></div>
+            </section>`;
+          root.querySelector("#logout-btn").addEventListener("click", async (event) => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+              await api("/api/auth/logout", {});
+              window.dispatchEvent(new Event("saja:auth-change"));
+              showAuth("login");
+            } catch (error) {
+              button.disabled = false;
+              const feedback = document.createElement("p");
+              feedback.className = "form-feedback is-error";
+              feedback.setAttribute("role", "alert");
+              feedback.textContent = error.message;
+              button.closest(".account-profile-card").appendChild(feedback);
+            }
+          });
+
+          const orderData = await api("/api/account/orders");
+          const list = root.querySelector("#account-orders");
+          if (!orderData.orders.length) {
+            list.innerHTML = '<div class="account-orders-empty"><p>لم تُسجّل أي طلبات على هذا الحساب حتى الآن.</p><a href="shop.html" class="btn btn-ghost">اكتشف المجموعة</a></div>';
+          } else {
+            list.innerHTML = orderData.orders.map((order) => `
+            <article class="account-order">
+              <div class="account-order-head">
+                <strong>الطلب #${Number(order.id)}</strong>
+                <span class="account-status">${statusLabels[order.status] || escapeHtml(order.status)}</span>
+              </div>
+              <div class="account-order-items">${(order.items || []).map((item) => escapeHtml(item.name) + " — " + Number(item.size) + " مل × " + Number(item.qty)).join("<br>")}</div>
+              <div class="account-order-head"><span class="account-note">${new Date(order.createdAt).toLocaleDateString("ar-EG")}</span><strong class="account-order-total">${money(order.total)}</strong></div>
+            </article>
+          `).join("");
+          }
+
+          const securityList = root.querySelector("#account-security-events");
+          try {
+            const securityData = await api("/api/account/security-events");
+            securityList.innerHTML = securityData.events.length ? securityData.events.map((event) => `
+              <article class="account-order">
+                <div class="account-order-head">
+                  <strong>${escapeHtml(event.event)}</strong>
+                  <span class="account-note">${escapeHtml(String(event.createdAt || "").replace("T", " ").replace("Z", ""))}</span>
+                </div>
+                <div class="account-order-items" style="direction:ltr;text-align:right;overflow-wrap:anywhere;">IP: ${escapeHtml(event.ip)}</div>
+                <div class="account-order-items" style="overflow-wrap:anywhere;">${escapeHtml(event.device || "معلومات الجهاز غير متاحة")}</div>
+              </article>
+            `).join("") : '<p class="account-note">لا توجد أنشطة دخول مسجلة بعد.</p>';
+          } catch {
+            securityList.innerHTML = '<p class="account-note">سجل الأمان غير متاح مؤقتاً. حاول تحديث الصفحة لاحقاً.</p>';
+          }
+        } catch (error) {
+          root.innerHTML = '<section class="account-panel"><p class="form-feedback is-error" role="alert">' + escapeHtml(error.message) + '</p></section>';
+        }
+      }
+
+      loadAccount();
+    })();
+  </script>
+  <script src="account-nav.js?v=20261226-account-v2"></script>
+  <script src="analytics.js?v=20261227-privacy-v1" defer></script>
+</body>
+</html>

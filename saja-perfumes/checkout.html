@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إتمام الطلب — سَجَى</title>
+  <meta name="description" content="أكمل طلبك من دار سَجَى للعطور مع الدفع عند الاستلام داخل مصر." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@dawod/thmanyah-font-web/index.css" />
+  <link rel="stylesheet" href="styles.css?v=20261227-nav-motion" />
+  <style>
+    .checkout-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 40px; align-items: start; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 28px; }
+    .panel h2 { margin: 0 0 20px; font-family: var(--font-display); font-size: 1.65rem; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .field { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; }
+    .field input, .field select, .field textarea {
+      min-height: 44px; padding: 10px 12px; border-radius: var(--radius-sm);
+      border: 1px solid #bfb8ac; background: var(--surface); font: inherit;
+    }
+    .field textarea { min-height: 92px; resize: vertical; }
+    .summary-item { display: flex; justify-content: space-between; gap: 12px; padding-block: 12px; border-bottom: 1px solid var(--line); font-size: 0.92rem; }
+    .summary-item small { color: var(--ink-muted); display: block; }
+    .summary-totals { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .summary-row { display: flex; justify-content: space-between; font-size: 0.95rem; }
+    .summary-row.total { padding-top: 12px; margin-top: 6px; border-top: 1px solid var(--line); font-size: 1.15rem; font-weight: 700; }
+    .coupon-box { display: flex; gap: 8px; margin-top: 16px; }
+    .coupon-box input { flex: 1; min-height: 40px; padding: 6px 10px; border: 1px solid #bfb8ac; border-radius: var(--radius-sm); font: inherit; text-transform: uppercase; direction: ltr; text-align: left; }
+    .confirm-box { text-align: center; padding: 56px 28px; }
+    .confirm-box h2 { margin: 12px 0 10px; font-size: 2rem; }
+    .confirm-box p { color: var(--ink-muted); max-width: 48ch; margin: 0 auto 24px; }
+    @media (max-width: 860px) { .checkout-layout, .form-grid { grid-template-columns: 1fr; } }
+  </style>
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%231c1a17%27/%3E%3Ctext x=%2732%27 y=%2744%27 font-size=%2736%27 text-anchor=%27middle%27 fill=%27%23f6f5f1%27 font-family=%27serif%27%3E%D8%B3%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="سَجَى - الصفحة الرئيسية">
+        <span class="brand-name">سَجَى</span>
+        <span class="brand-sub">دار عطور</span>
+      </a>
+      <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a href="index.html">الرئيسية</a>
+        <a href="shop.html">المجموعة</a>
+        <a href="track.html">تتبّع طلبك</a>
+        <a href="about.html">قصتنا</a>
+      </nav>
+      <div class="header-actions"><a href="shop.html" class="btn btn-ghost" style="min-height: 38px; padding-inline: 14px; font-size: 0.88rem;">رجوع للمتجر</a></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-head">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="مسار التنقل">
+          <a href="index.html">الرئيسية</a><span>/</span><a href="shop.html">المجموعة</a><span>/</span><span aria-current="page">إتمام الطلب</span>
+        </nav>
+        <h1 class="page-title">إتمام الطلب</h1>
+        <p class="section-sub">الدفع عند الاستلام داخل جميع محافظات مصر. جرّب كود الخصم <strong>SAJA10</strong> لخصم 10%.</p>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 36px;">
+      <div class="container" id="checkout-root"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand"><span class="brand-name">سَجَى</span><p>دار عطور نيش معاصرة — القاهرة، مصر.</p></div>
+      <div class="footer-links">
+        <a href="index.html">الرئيسية</a>
+        <a href="shop.html">المجموعة</a>
+        <a href="track.html">تتبّع طلبك</a>
+        <a href="about.html">قصتنا</a>
+        <a href="contact.html">تواصل معنا</a>
+        <a href="shipping.html">الشحن والاستبدال</a>
+        <a href="privacy.html">الخصوصية</a>
+        <a href="terms.html">الشروط والأحكام</a>
+      </div>
+      <p class="footer-copy">© 2026 دار سَجَى للعطور. جميع الحقوق محفوظة.</p>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const FREE_SHIPPING = 800;
+      const SHIPPING_FEE = 60;
+      const GOVS = [
+        "القاهرة", "الجيزة", "الإسكندرية", "الدقهلية", "البحر الأحمر", "البحيرة", "الفيوم", "الغربية",
+        "الإسماعيلية", "المنوفية", "المنيا", "القليوبية", "الوادي الجديد", "السويس", "أسوان", "أسيوط",
+        "بني سويف", "بورسعيد", "دمياط", "الشرقية", "جنوب سيناء", "كفر الشيخ", "مطروح", "الأقصر", "قنا",
+        "شمال سيناء", "سوهاج"
+      ];
+      const fmt = (n) => `${Number(n).toLocaleString("en-US")} ج.م`;
+      const root = document.getElementById("checkout-root");
+      let appliedCoupon = null;
+
+      function loadCart() {
+        try { return JSON.parse(localStorage.getItem("saja_cart_v1") || "[]"); }
+        catch { return []; }
+      }
+
+      async function boot() {
+        const cart = loadCart();
+        if (!cart.length) {
+          root.innerHTML = `<div class="panel confirm-box"><h2>السلة فارغة حالياً</h2><p>أضف عطورك المفضلة من المجموعة قبل إتمام الطلب.</p><a href="shop.html" class="btn btn-primary">تصفّح المجموعة</a></div>`;
+          return;
+        }
+
+        const authRes = await fetch("/api/auth/me");
+        const authData = await authRes.json();
+        if (!authData.user) {
+          root.innerHTML = `
+            <div class="panel confirm-box">
+              <h2>أنشئ حسابك أولاً</h2>
+              <p>لإتمام الطلب وحفظه في سجل مشترياتك، سجّل الدخول أو أنشئ حساباً مجانياً. ستتمكن بعد استلام العطر من إضافة تقييم موثّق.</p>
+              <a href="account.html?next=checkout.html" class="btn btn-primary">تسجيل الدخول أو إنشاء حساب</a>
+            </div>`;
+          return;
+        }
+        const customer = authData.user;
+
+        const res = await fetch("/api/products");
+        const data = await res.json();
+        const byId = Object.fromEntries((data.products || []).map((p) => [p.id, p]));
+        const enriched = cart.map((i) => ({ ...i, product: byId[i.id] })).filter((i) => i.product);
+        const subtotal = enriched.reduce((sum, i) => sum + i.product.prices[String(i.size)] * i.qty, 0);
+
+        root.innerHTML = `
+          <div class="checkout-layout">
+            <form class="panel" id="order-form" novalidate>
+              <h2>بيانات التوصيل</h2>
+              <div class="form-grid">
+                <label class="field"><span>الاسم الكامل</span><input name="name" required autocomplete="name" placeholder="مثال: أحمد محمد" /></label>
+                <label class="field"><span>رقم الموبايل</span><input name="phone" type="tel" required inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx" /></label>
+                <label class="field full"><span>المحافظة</span>
+                  <select name="governorate" required><option value="">اختر المحافظة</option>${GOVS.map((g) => `<option value="${g}">${g}</option>`).join("")}</select>
+                </label>
+                <label class="field full"><span>العنوان بالتفصيل</span><textarea name="address" required placeholder="المنطقة، الشارع، رقم العمارة، الشقة..."></textarea></label>
+                <label class="field full"><span>ملاحظات إضافية (اختياري)</span><input name="notes" placeholder="موعد توصيل مفضّل" /></label>
+                <label class="field full" style="flex-direction:row; align-items:center; gap:10px; padding-top:6px;">
+                  <input type="checkbox" name="isGift" id="gift-toggle" style="width:18px; min-height:18px;" />
+                  <span>هذا الطلب هدية — أضف تغليف هدايا مجاني وبطاقة إهداء</span>
+                </label>
+                <label class="field full" id="gift-msg-wrap" hidden>
+                  <span>رسالة بطاقة الإهداء</span>
+                  <textarea name="giftMessage" rows="2" placeholder="اكتب رسالتك هنا لتُطبع على بطاقة دار سَجَى..."></textarea>
+                </label>
+              </div>
+              <p class="form-feedback is-error" id="order-error" role="alert" style="margin: 14px 0;"></p>
+              <button type="submit" class="btn btn-primary btn-full" id="order-submit"></button>
+            </form>
+
+            <aside class="panel">
+              <h2>ملخص الطلب</h2>
+              <div>${enriched.map((i) => `<div class="summary-item"><div><strong>${i.product.name}</strong><small>${i.size} مل × ${i.qty}</small></div><strong>${fmt(i.product.prices[String(i.size)] * i.qty)}</strong></div>`).join("")}</div>
+              <div class="coupon-box">
+                <input id="coupon-input" placeholder="SAJA10" aria-label="كود الخصم" />
+                <button type="button" class="btn btn-ghost" id="coupon-btn" style="min-height:40px; padding-inline:14px;">تطبيق</button>
+              </div>
+              <p class="form-feedback" id="coupon-feedback" style="margin:6px 0 0; font-size:0.84rem;"></p>
+              <div class="summary-totals" id="summary-totals"></div>
+              <p class="tax-note" style="margin-top: 14px;">طريقة الدفع: الدفع عند الاستلام (شامل الضريبة).</p>
+            </aside>
+          </div>`;
+
+        const totalsEl = document.getElementById("summary-totals");
+        const submitBtn = document.getElementById("order-submit");
+        const errEl = document.getElementById("order-error");
+
+        function updateTotals() {
+          const discount = appliedCoupon ? Math.round(subtotal * appliedCoupon.percent / 100) : 0;
+          const afterDisc = Math.max(0, subtotal - discount);
+          const shipping = afterDisc >= FREE_SHIPPING ? 0 : SHIPPING_FEE;
+          const total = afterDisc + shipping;
+          totalsEl.innerHTML = `
+            <div class="summary-row"><span>الإجمالي الفرعي</span><span>${fmt(subtotal)}</span></div>
+            ${discount > 0 ? `<div class="summary-row" style="color:var(--success);"><span>خصم (${appliedCoupon.code} — ${appliedCoupon.percent}%)</span><span>− ${fmt(discount)}</span></div>` : ""}
+            <div class="summary-row"><span>الشحن</span><span>${shipping === 0 ? "مجاني" : fmt(shipping)}</span></div>
+            <div class="summary-row total"><span>الإجمالي</span><span>${fmt(total)}</span></div>`;
+          submitBtn.textContent = `تأكيد الطلب — ${fmt(total)}`;
+        }
+        updateTotals();
+
+        document.getElementById("coupon-btn").addEventListener("click", async () => {
+          const code = document.getElementById("coupon-input").value.trim().toUpperCase();
+          const fb = document.getElementById("coupon-feedback");
+          if (!code) { appliedCoupon = null; fb.textContent = ""; updateTotals(); return; }
+          const resp = await fetch("/api/coupons/validate", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code })
+          });
+          const body = await resp.json();
+          if (!resp.ok) { appliedCoupon = null; fb.textContent = body.error; fb.className = "form-feedback is-error"; updateTotals(); return; }
+          appliedCoupon = body;
+          fb.textContent = `تم تطبيق خصم ${body.percent}% بنجاح.`;
+          fb.className = "form-feedback is-success";
+          updateTotals();
+        });
+
+        const form = document.getElementById("order-form");
+        const customerNameField = form.elements.namedItem("name");
+        customerNameField.value = customer.name;
+        customerNameField.readOnly = true;
+        customerNameField.title = "الاسم مرتبط بحسابك";
+        const giftToggle = document.getElementById("gift-toggle");
+        const giftWrap = document.getElementById("gift-msg-wrap");
+        if (giftToggle && giftWrap) {
+          giftToggle.addEventListener("change", () => (giftWrap.hidden = !giftToggle.checked));
+        }
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          errEl.textContent = "";
+          submitBtn.disabled = true;
+          submitBtn.textContent = "جاري حفظ الطلب...";
+          try {
+            const resp = await fetch("/api/orders", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: customerNameField.value, phone: form.elements.namedItem("phone").value,
+                governorate: form.elements.namedItem("governorate").value, address: form.elements.namedItem("address").value,
+                notes: form.elements.namedItem("notes").value.trim(),
+                isGift: Boolean(giftToggle && giftToggle.checked),
+                giftMessage: giftToggle && giftToggle.checked ? form.elements.namedItem("giftMessage").value.trim() : "",
+                couponCode: appliedCoupon ? appliedCoupon.code : "",
+                items: enriched.map((i) => ({ id: i.id, size: i.size, qty: i.qty }))
+              })
+            });
+            const body = await resp.json();
+            if (!resp.ok) {
+              errEl.textContent = body.error || "تعذّر حفظ الطلب.";
+              submitBtn.disabled = false;
+              updateTotals();
+              return;
+            }
+            const usedPhone = form.elements.namedItem("phone").value.trim();
+            localStorage.removeItem("saja_cart_v1");
+            root.innerHTML = `
+              <div class="panel confirm-box">
+                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+                <h2>تم تسجيل طلبك #${body.orderId}</h2>
+                <p>تم حفظ طلبك وخصم الكمية من المخزون بنجاح بقيمة إجمالية <strong>${fmt(body.total)}</strong>${body.discountAmount ? ` (بعد خصم ${fmt(body.discountAmount)})` : ""}.</p>
+                <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+                  <a href="track.html?id=${body.orderId}&phone=${encodeURIComponent(usedPhone)}" class="btn btn-primary">تتبّع الطلب</a>
+                  <a href="shop.html" class="btn btn-ghost">متابعة التسوق</a>
+                </div>
+              </div>`;
+          } catch {
+            errEl.textContent = "تعذّر الاتصال بالسيرفر.";
+            submitBtn.disabled = false;
+            updateTotals();
+          }
+        });
+      }
+
+      boot().catch(() => {
+        root.innerHTML = `<div class="panel confirm-box"><h2>تعذّر تحميل بيانات السيرفر</h2><p>تأكد من تشغيل <code>python server.py</code>.</p></div>`;
+      });
+    })();
+  </script>
+  <script src="account-nav.js?v=20261226-account-v2"></script>
+  <script src="analytics.js?v=20261227-privacy-v1" defer></script>
+</body>
+</html>
