@@ -175,10 +175,7 @@ pub async fn create(
         let expires: String = c.try_get("expires_at")?;
         let limit: i64 = c.try_get("usage_limit")?;
         let active: i64 = c.try_get("active")?;
-        let expired = !expires.is_empty()
-            && chrono::DateTime::parse_from_rfc3339(&expires)
-                .map(|d| d <= Utc::now())
-                .unwrap_or(true);
+        let expired = crate::services::coupons::is_expired(&expires);
         if active != 1 || !(1..=90).contains(&percent) || expired || (limit > 0 && used >= limit) {
             tx.rollback().await?;
             return Err(AppError::BadRequest(

@@ -12,7 +12,7 @@ use tower_http::{services::ServeDir, trace::TraceLayer};
 use crate::{
     error::AppError,
     services::{
-        admin, admin_communication, admin_customers, admin_orders, admin_products, analytics, auth,
+        admin, admin_communication, admin_coupons, admin_customers, admin_orders, admin_products, analytics, auth,
         communication, coupons, orders, products, reviews, settings,
     },
 };
@@ -38,6 +38,8 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin", any(admin::not_found))
         .route("/api/admin/me", get(admin::me))
         .route("/api/admin/orders", get(admin_orders::list))
+        .route("/api/admin/coupons", get(admin_coupons::list).post(admin_coupons::create))
+        .route("/api/admin/coupons/{code}", axum::routing::patch(admin_coupons::update).delete(admin_coupons::delete))
         .route("/api/admin/orders/export", get(admin_orders::export))
         .route("/api/admin/messages", get(admin_communication::messages))
         .route(

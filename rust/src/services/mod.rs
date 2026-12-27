@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod admin_communication;
+pub mod admin_coupons;
 pub mod admin_customers;
 pub mod admin_orders;
 pub mod admin_products;
