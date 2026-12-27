@@ -237,7 +237,7 @@ pub async fn create(
         .map_err(|_| AppError::BadRequest("تعذّر قراءة محتويات السلة."))?;
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
     let result=sqlx::query("INSERT INTO orders (customer_name,phone,governorate,address,notes,gift_message,is_gift,items_json,subtotal,discount_code,discount_amount,shipping_fee,total,status,created_at,user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'new',?,?)")
-        .bind(customer_name).bind(phone).bind(governorate).bind(address).bind(notes).bind(gift).bind(if input.is_gift {1_i64}else{0_i64})
+        .bind(customer_name).bind(phone.clone()).bind(governorate).bind(address).bind(notes).bind(gift).bind(if input.is_gift {1_i64}else{0_i64})
         .bind(items_json).bind(subtotal).bind(&applied).bind(discount).bind(ship).bind(total).bind(&now).bind(user_id)
         .execute(&mut *tx).await?;
     let order_id = result.last_insert_rowid();
