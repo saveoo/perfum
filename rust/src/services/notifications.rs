@@ -61,6 +61,25 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         return Ok(());
     }
 
+    process_outbox_with_endpoint(
+        pool,
+        &token,
+        &chat_id,
+        "https://api.telegram.org",
+        Duration::from_secs(8),
+        Duration::from_secs(1),
+    )
+    .await
+}
+
+async fn process_outbox_with_endpoint(
+    pool: &SqlitePool,
+    token: &str,
+    chat_id: &str,
+    api_base: &str,
+    request_timeout: Duration,
+    retry_delay: Duration,
+) -> Result<(), sqlx::Error> {
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
     let stale_before =
         (Utc::now() - chrono::Duration::minutes(5)).to_rfc3339_opts(SecondsFormat::Secs, false);
@@ -135,7 +154,7 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         total,
         items: &items,
     };
-    let sent = send_order_alert(&token, &chat_id, &alert).await;
+    let sent = send_order_alert(api_base, token, chat_id, &alert, request_timeout, retry_delay).await;
 
     let finished_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
     if sent {
@@ -188,7 +207,15 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-async fn send_order_alert(token: &str, chat_id: &str, alert: &OrderAlert<'_>) -> bool {
+}
+async fn send_order_alert(
+    api_base: &str,
+    token: &str,
+    chat_id: &str,
+    alert: &OrderAlert<'_>,
+    request_timeout: Duration,
+    retry_delay: Duration,
+) -> bool {
     if token.len() > 256
         || chat_id.len() > 128
         || token.chars().any(|ch| matches!(ch, '/' | '?' | '#'))
@@ -197,7 +224,7 @@ async fn send_order_alert(token: &str, chat_id: &str, alert: &OrderAlert<'_>) ->
         return false;
     }
     let client = match reqwest::Client::builder()
-        .timeout(Duration::from_secs(8))
+        .timeout(request_timeout)
         .build()
     {
         Ok(client) => client,
@@ -207,7 +234,7 @@ async fn send_order_alert(token: &str, chat_id: &str, alert: &OrderAlert<'_>) ->
         }
     };
     let message = order_message(alert);
-    let endpoint = format!("https://api.telegram.org/bot{token}/sendMessage");
+    let endpoint = format!("{}/bot{token}/sendMessage", api_base.trim_end_matches('/'));
     for attempt in 0..3 {
         let response = client
             .post(&endpoint)
@@ -237,7 +264,7 @@ async fn send_order_alert(token: &str, chat_id: &str, alert: &OrderAlert<'_>) ->
             }
         }
         if attempt < 2 {
-            tokio::time::sleep(Duration::from_secs(1 + 2 * attempt)).await;
+            tokio::time::sleep(retry_delay * (1 + 2 * attempt as u32)).await;
         }
     }
     false
