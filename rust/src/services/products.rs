@@ -93,18 +93,18 @@ pub async fn seo_product_page(
     let document = tokio::fs::read_to_string(document_path)
         .await
         .map_err(|_| AppError::Internal("تعذّر تحميل صفحة المنتج."))?;
-    let rendered = render_product_seo(
-        &document,
-        id,
-        &product.name,
-        &product.short_notes,
-        &product.description,
-        &product.family,
-        &product.image,
-        product.prices.size_50,
-        product.prices.size_100,
-        product.stock,
-    );
+    let seo = ProductSeo {
+        product_id: id,
+        name: &product.name,
+        short_notes: &product.short_notes,
+        description: &product.description,
+        family: &product.family,
+        image: &product.image,
+        price_50: product.prices.size_50,
+        price_100: product.prices.size_100,
+        stock: product.stock,
+    };
+    let rendered = render_product_seo(&document, &seo);
     Ok(Html(rendered))
 }
 
@@ -139,19 +139,31 @@ fn set_tag_value(document: &mut String, prefix: &str, suffix: &str, value: &str)
     document.replace_range(start..start + end_rel, &html_escape(value));
 }
 
-fn render_product_seo(
-    document: &str,
-    product_id: &str,
-    name: &str,
-    short_notes: &str,
-    description: &str,
-    family: &str,
-    image: &str,
+struct ProductSeo<'a> {
+    product_id: &'a str,
+    name: &'a str,
+    short_notes: &'a str,
+    description: &'a str,
+    family: &'a str,
+    image: &'a str,
     price_50: i64,
     price_100: i64,
     stock: i64,
-) -> String {
-    let description = [short_notes.trim(), description.trim()]
+}
+
+fn render_product_seo(document: &str, product: &ProductSeo<'_>) -> String {
+    let ProductSeo {
+        product_id,
+        name,
+        short_notes,
+        description: product_description,
+        family,
+        image,
+        price_50,
+        price_100,
+        stock,
+    } = product;
+    let description = [short_notes.trim(), product_description.trim()]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -495,15 +507,17 @@ mod seo_tests {
         let source = r#"<!doctype html><html><head><title>Old</title><meta name="description" content="Old"><link rel="canonical" href="old"><meta property="og:type" content="website"><meta property="og:title" content="Old"><meta property="og:description" content="Old"><meta property="og:url" content="old"><meta property="og:image" content="old"><meta name="twitter:title" content="Old"><meta name="twitter:description" content="Old"><meta name="twitter:image" content="old"></head><body></body></html>"#;
         let html = render_product_seo(
             source,
-            "oud-rose",
-            "عطر <الورد>",
-            "ورد وعنبر",
-            "تركيبة ناعمة",
-            "شرقي",
-            "images/rose.jpg",
-            450,
-            800,
-            3,
+            &ProductSeo {
+                product_id: "oud-rose",
+                name: "عطر <الورد>",
+                short_notes: "ورد وعنبر",
+                description: "تركيبة ناعمة",
+                family: "شرقي",
+                image: "images/rose.jpg",
+                price_50: 450,
+                price_100: 800,
+                stock: 3,
+            },
         );
         assert!(html.contains("<title>عطر &lt;الورد&gt; — سَجَى</title>"));
         assert!(html.contains("product.html?id=oud-rose"));
@@ -520,15 +534,17 @@ mod seo_tests {
         let source = r#"<html><head><title>Old</title><meta name="description" content=""><link rel="canonical" href=""><meta property="og:type" content=""><meta property="og:title" content=""><meta property="og:description" content=""><meta property="og:url" content=""><meta property="og:image" content=""><meta name="twitter:title" content=""><meta name="twitter:description" content=""><meta name="twitter:image" content=""></head></html>"#;
         let html = render_product_seo(
             source,
-            "oud rose",
-            "عود",
-            "",
-            "",
-            "شرقي",
-            "https://cdn.example/image.jpg",
-            0,
-            0,
-            0,
+            &ProductSeo {
+                product_id: "oud rose",
+                name: "عود",
+                short_notes: "",
+                description: "",
+                family: "شرقي",
+                image: "https://cdn.example/image.jpg",
+                price_50: 0,
+                price_100: 0,
+                stock: 0,
+            },
         );
         assert!(html.contains("id=oud%20rose"));
         assert!(!html.contains(r#""availability":"https://schema.org/OutOfStock""#));
