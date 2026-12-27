@@ -113,7 +113,9 @@ pub async fn create(
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
     {
-        return Err(AppError::BadRequest("مفتاح الطلب غير صالح. أعد تحميل صفحة إتمام الشراء."));
+        return Err(AppError::BadRequest(
+            "مفتاح الطلب غير صالح. أعد تحميل صفحة إتمام الشراء.",
+        ));
     }
     let request_bytes = serde_json::to_vec(&input)
         .map_err(|_| AppError::BadRequest("تعذّر التحقق من بيانات الطلب."))?;
@@ -122,19 +124,25 @@ pub async fn create(
     let customer = auth::current_customer(&state.db, &headers).await?;
     let mut tx = state.db.begin().await?;
     // Reserve SQLite writer before checking the key to serialize concurrent retries.
-    sqlx::query("UPDATE order_idempotency SET idempotency_key=idempotency_key WHERE idempotency_key=?")
-        .bind(idempotency_key)
-        .execute(&mut *tx)
-        .await?;
-    let previous = sqlx::query("SELECT request_hash,response_json FROM order_idempotency WHERE idempotency_key=?")
-        .bind(idempotency_key)
-        .fetch_optional(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE order_idempotency SET idempotency_key=idempotency_key WHERE idempotency_key=?",
+    )
+    .bind(idempotency_key)
+    .execute(&mut *tx)
+    .await?;
+    let previous = sqlx::query(
+        "SELECT request_hash,response_json FROM order_idempotency WHERE idempotency_key=?",
+    )
+    .bind(idempotency_key)
+    .fetch_optional(&mut *tx)
+    .await?;
     if let Some(previous) = previous {
         let previous_hash: String = previous.try_get("request_hash")?;
         if previous_hash != request_hash {
             tx.rollback().await?;
-            return Err(AppError::Conflict("مفتاح الطلب مستخدم لبيانات مختلفة. حدّث صفحة إتمام الشراء وحاول مجدداً."));
+            return Err(AppError::Conflict(
+                "مفتاح الطلب مستخدم لبيانات مختلفة. حدّث صفحة إتمام الشراء وحاول مجدداً.",
+            ));
         }
         let response_json: String = previous.try_get("response_json")?;
         let response: CreatedOrder = serde_json::from_str(&response_json)

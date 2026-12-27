@@ -1049,7 +1049,6 @@ async fn dashboard_summary_returns_store_metrics_and_recent_activity() {
     assert_eq!(summary["recentOrders"][0]["id"], 1);
 }
 
-
 #[tokio::test]
 async fn order_idempotency_table_rejects_duplicate_keys_and_preserves_response() {
     let pool = test_pool().await;
