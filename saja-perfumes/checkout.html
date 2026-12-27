@@ -219,7 +219,13 @@
           const idempotencyStorageKey = "saja_checkout_order_key";
           let idempotencyKey = sessionStorage.getItem(idempotencyStorageKey);
           if (!idempotencyKey) {
-            idempotencyKey = crypto.randomUUID().replaceAll("-", "");
+            if (globalThis.crypto?.randomUUID) {
+              idempotencyKey = crypto.randomUUID().replace(/-/g, "");
+            } else {
+              const bytes = new Uint8Array(24);
+              crypto.getRandomValues(bytes);
+              idempotencyKey = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+            }
             sessionStorage.setItem(idempotencyStorageKey, idempotencyKey);
           }
           try {
