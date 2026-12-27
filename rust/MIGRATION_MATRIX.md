@@ -79,3 +79,14 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 - Product image upload is implemented through the legacy `dataUrl` JSON contract. The endpoint is protected by the catalog-write permission and the body limit is 8 MB.
 - Staff listing is implemented for owners only. Employee account creation/update remains gated pending explicit owner approval.
 - Analytics cleanup uses the actual Africa/Cairo timezone rules for seasonal cutoffs.
+
+
+## Order idempotency
+
+| Component | Status |
+|---|---|
+| Checkout idempotency key | Implemented; persisted in session storage until a definitive response |
+| Request fingerprint | Implemented with SHA-256; key reuse with different payload is rejected |
+| Transactional ledger | Implemented in Rust; order, stock changes, status history, and replay response commit atomically |
+| SQLite schema migration | Added as `rust/migrations/0001_order_idempotency.sql`; manual application required |
+| Production rollout | Not performed; do not deploy this handler before applying and verifying the migration on a protected backup |
