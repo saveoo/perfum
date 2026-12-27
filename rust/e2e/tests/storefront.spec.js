@@ -266,7 +266,7 @@ test("administrator can operate every migrated non-employee module with syntheti
   });
   expect(imageUpload.status()).toBe(201);
   const imagePath = (await imageUpload.json()).path;
-  expect(imagePath).toMatch(/^images\\/prod-[a-f0-9]{24}\\.png$/);
+  expect(imagePath).toMatch(/^images\/prod-[a-f0-9]{24}\.png$/);
   const publicImage = await page.request.get(`/${imagePath}`);
   expect(publicImage.ok()).toBeTruthy();
 
