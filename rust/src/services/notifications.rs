@@ -83,7 +83,8 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     };
     let outbox_id: i64 = row.try_get("id")?;
     let order_id: i64 = row.try_get("order_id")?;
-    let attempts: i64 = row.try_get("attempts")? + 1;
+    let previous_attempts: i64 = row.try_get("attempts")?;
+    let attempts = previous_attempts + 1;
 
     sqlx::query(
         "UPDATE order_notification_outbox
