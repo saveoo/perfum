@@ -373,7 +373,7 @@ fn decode_image_data_url(data_url: &str) -> Result<(String, Vec<u8>), AppError> 
 /// generated server-side, paths are canonicalized to prevent symlink escapes, and
 /// the operation is audited. The request is limited to the legacy 5 MiB file cap.
 pub async fn upload_image(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     Extension(actor): Extension<AdminActor>,
     Json(input): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
@@ -439,7 +439,7 @@ pub async fn upload_image(
     .bind("image_uploaded")
     .bind(&filename)
     .bind(now)
-    .execute(&_state.db)
+    .execute(&state.db)
     .await;
     if audit.is_err() {
         let _ = tokio::fs::remove_file(path).await;
