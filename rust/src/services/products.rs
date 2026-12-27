@@ -154,8 +154,8 @@ fn render_product_seo(
         "@context":"https://schema.org",
         "@type":"Product",
         "name":name,
-        "description":description,
-        "image":[image_url],
+        "description":description.clone(),
+        "image":[image_url.clone()],
         "sku":product_id,
         "category":family,
         "brand":{"@type":"Brand","name":"سَجَى"}
@@ -168,7 +168,7 @@ fn render_product_seo(
             "highPrice":high,
             "offerCount":prices.len(),
             "availability":if stock > 0 {"https://schema.org/InStock"} else {"https://schema.org/OutOfStock"},
-            "url":canonical
+            "url":canonical.clone()
         });
     }
     let mut html = document.to_owned();
@@ -348,5 +348,35 @@ mod tests {
         .unwrap();
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].id, "visible");
+    }
+}
+
+
+#[cfg(test)]
+mod seo_tests {
+    use super::render_product_seo;
+
+    #[test]
+    fn product_seo_includes_escaped_metadata_and_structured_offer() {
+        let source = r#"<!doctype html><html><head><title>Old</title><meta name="description" content="Old"><link rel="canonical" href="old"><meta property="og:type" content="website"><meta property="og:title" content="Old"><meta property="og:description" content="Old"><meta property="og:url" content="old"><meta property="og:image" content="old"><meta name="twitter:title" content="Old"><meta name="twitter:description" content="Old"><meta name="twitter:image" content="old"></head><body></body></html>"#;
+        let html = render_product_seo(source, "oud-rose", "عطر <الورد>", "ورد وعنبر", "تركيبة ناعمة", "شرقي", "images/rose.jpg", 450, 800, 3);
+        assert!(html.contains("<title>عطر &lt;الورد&gt; — سَجَى</title>"));
+        assert!(html.contains("product.html?id=oud-rose"));
+        assert!(html.contains("https://perfum.go.altare.global/images/rose.jpg"));
+        assert!(html.contains(r#""@type":"Product""#));
+        assert!(html.contains(r#""lowPrice":450"#));
+        assert!(html.contains(r#""highPrice":800"#));
+        assert!(html.contains(r#""availability":"https://schema.org/InStock""#));
+        assert!(html.contains(r#"id="product-jsonld""#));
+    }
+
+    #[test]
+    fn product_seo_encodes_canonical_id_and_omits_empty_offer() {
+        let source = r#"<html><head><title>Old</title><meta name="description" content=""><link rel="canonical" href=""><meta property="og:type" content=""><meta property="og:title" content=""><meta property="og:description" content=""><meta property="og:url" content=""><meta property="og:image" content=""><meta name="twitter:title" content=""><meta name="twitter:description" content=""><meta name="twitter:image" content=""></head></html>"#;
+        let html = render_product_seo(source, "oud rose", "عود", "", "", "شرقي", "https://cdn.example/image.jpg", 0, 0, 0);
+        assert!(html.contains("id=oud%20rose"));
+        assert!(!html.contains(r#""availability":"https://schema.org/OutOfStock""#));
+        assert!(!html.contains(r#""offers""#));
+        assert!(html.contains("https://cdn.example/image.jpg"));
     }
 }
