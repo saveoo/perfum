@@ -75,7 +75,7 @@ The GitHub Actions Rust quality gate completed successfully on 2026-12-27: rustf
 
 - The owner-only staff directory is read-only and never selects or returns password hashes or TOTP secrets. Account mutations remain gated.
 - Product image uploads now match the legacy JSON data-URL contract and return the same `images/...` path shape. Only recognized JPEG, PNG, and WebP signatures are accepted.
-- New orders trigger a best-effort Telegram alert after the database transaction commits. Delivery retries are bounded and in-memory; durable retry across process restarts is not yet implemented.
+- New orders enqueue a Telegram alert in SQLite in the same transaction as order creation. A background worker retries with bounded exponential backoff and recovers stale processing rows after restart; delivery is at-least-once.
 - Cairo midnight cutoffs now use the timezone database so winter UTC+2 and summer UTC+3 are both handled correctly.
 
 
