@@ -2,7 +2,7 @@ use std::path::Path;
 
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     routing::{any, get, post},
 };
 use serde::Serialize;
@@ -52,6 +52,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
             axum::routing::patch(admin_coupons::update).delete(admin_coupons::delete),
         )
         .route("/api/admin/orders/export", get(admin_orders::export))
+        .route("/api/admin/upload", post(admin_legacy::upload_image).layer(DefaultBodyLimit::max(8_000_000)))
         .route("/api/admin/auth-events", get(admin_legacy::auth_events))
         .route("/api/admin/audit-log", get(admin_legacy::audit_log))
         .route("/api/admin/staff", get(admin_legacy::staff))
