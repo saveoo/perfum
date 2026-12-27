@@ -67,3 +67,11 @@ sqlite3 /protected/staging-copy/saja.db \
 ```
 
 These migrations create additive tables/indexes and add missing columns. The gift-message compatibility step only moves the legacy gift-card suffix into its dedicated column while preserving the remaining notes; the order-history step adds a first history event only where none exists. They do not delete customer or order rows. Do not deploy the idempotent checkout handler until startup migration has been rehearsed successfully against a protected copy of the actual database.
+
+
+## Latest CI evidence (not staging approval)
+
+The candidate pipeline completed successfully on 2026-12-27 in [GitHub Actions run 52066861046](https://github.com/saveoo/perfum/actions/runs/52066861046). It passed Rust format/lint/tests, synthetic SQLite backup/restore/retention, baseline Playwright Chromium desktop/mobile journeys, release compilation, Docker build, and the runtime-image check excluding Python and database files. The browser report is attached as [saja-playwright-e2e](https://github.com/saveoo/perfum/actions/runs/52066861046/artifacts/17959001077).
+
+This is CI verification only. It does not prove the Altare account's actual environment variables, volume mount, routing, health probe, restart policy, log forwarding, backup destination, or rollback behavior. Do not switch the live service. Complete a protected staging rehearsal and owner approval first.
+
