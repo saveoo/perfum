@@ -6,6 +6,7 @@ ROOT="$(cd "$RUST_DIR/.." && pwd)"
 BIN="$RUST_DIR/target/release/saja-server"
 TMP="$(mktemp -d)"
 DB="${SAJA_E2E_DB_PATH:-$TMP/e2e.sqlite}"
+STATIC_DIR="$TMP/static"
 if [[ -n "${SAJA_E2E_DB_PATH:-}" ]]; then
   mkdir -p "$(dirname "$DB")"
   [[ ! -e "$DB" ]] || { echo "Refusing to overwrite existing E2E fixture database: $DB" >&2; exit 1; }
@@ -68,7 +69,12 @@ fi
 export HOST=127.0.0.1
 export PORT=18765
 export SAJA_DB_PATH="$DB"
-export SAJA_STATIC_DIR="$ROOT/saja-perfumes"
+mkdir -p "$STATIC_DIR"
+find "$ROOT/saja-perfumes" -maxdepth 1 -type f \
+  \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name 'robots.txt' \) \
+  -exec cp {} "$STATIC_DIR/" \
+cp -a "$ROOT/saja-perfumes/images" "$STATIC_DIR/images"
+export SAJA_STATIC_DIR="$STATIC_DIR"
 export ADMIN_PASSWORD="synthetic-admin-password"
 export RUST_LOG="saja_perfumes=info,tower_http=warn"
 
