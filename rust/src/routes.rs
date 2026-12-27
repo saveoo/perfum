@@ -2,9 +2,14 @@ use std::path::Path;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, State},
+    body::Body,
+    extract::{DefaultBodyLimit, Request, State},
+    http::HeaderValue,
+    middleware::{self, Next},
+    response::Response,
     routing::{any, get, post},
 };
+use rand::RngCore;
 use serde::Serialize;
 use sqlx::SqlitePool;
 use tower_http::{services::ServeDir, trace::TraceLayer};
@@ -142,7 +147,21 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .merge(protected_admin)
         .fallback_service(ServeDir::new(static_dir).append_index_html_on_directories(true))
         .with_state(state)
-        .layer(TraceLayer::new_for_http())
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request| {
+                let request_id = request
+                    .headers()
+                    .get("x-request-id")
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or("missing");
+                tracing::info_span!(
+                    "http_request",
+                    method = %request.method(),
+                    request_id = %request_id
+                )
+            }),
+        )
+        .layer(middleware::from_fn(attach_request_id))
 }
 
 async fn health() -> Json<HealthResponse> {
@@ -157,4 +176,17 @@ async fn ready(State(state): State<AppState>) -> Result<Json<ReadyResponse>, App
         status: "ready",
         database: "connected",
     }))
+}
+
+
+async fn attach_request_id(mut request: Request, next: Next) -> Response {
+    // Always replace caller-supplied IDs so they cannot inject log correlation values.
+    let mut bytes = [0_u8; 16];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    let value = HeaderValue::from_str(&hex::encode(bytes))
+        .unwrap_or_else(|_| HeaderValue::from_static("invalid"));
+    request.headers_mut().insert("x-request-id", value.clone());
+    let mut response = next.run(request).await;
+    response.headers_mut().insert("x-request-id", value);
+    response
 }
