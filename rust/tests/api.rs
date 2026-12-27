@@ -1425,6 +1425,16 @@ async fn product_seo_route_renders_metadata_from_the_live_catalog_record() {
 #[tokio::test]
 async fn product_seo_route_rejects_unknown_or_unsafe_product_ids() {
     let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE products (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+            family TEXT NOT NULL, image TEXT NOT NULL, price_50 INTEGER NOT NULL,
+            price_100 INTEGER NOT NULL, stock INTEGER NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../saja-perfumes");
     let router = routes::router(AppState { db: pool }, &static_dir);
 
