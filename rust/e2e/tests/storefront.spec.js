@@ -19,6 +19,12 @@ test("storefront and checkout use the synthetic Rust backend", async ({ page }) 
   await expect(page.locator("#cart-count")).toHaveText("1");
   await page.locator("#cart-open-btn").click();
   await expect(page.locator("#cart-drawer")).toBeVisible();
+  await page.locator('#cart-items [data-qty-delta="1"]').click();
+  await expect(page.locator("#cart-count")).toHaveText("2");
+  await page.locator('#cart-items [data-qty-delta="-1"]').click();
+  await expect(page.locator("#cart-count")).toHaveText("1");
+  await page.locator('#cart-items [data-remove="test-oud"]').click();
+  await expect(page.locator("#cart-count")).toHaveText("0");
 
   await page.goto("/product.html?id=test-oud");
   await expect(page).toHaveTitle(/عود الاختبار/);
@@ -323,4 +329,25 @@ test("customer completes the real checkout form with valid and invalid coupons",
   await expect(trackingLink).toBeVisible();
   await trackingLink.click();
   await expect(page.locator("body")).toContainText(/طلب|تتبّع|حالة/);
+});
+
+
+test("customer registers, logs out and logs back in through the account page", async ({ page }, testInfo) => {
+  const email = `e2e-account-ui-${Date.now()}-${testInfo.retry}@example.test`;
+  await page.goto("/account.html");
+  await page.locator('[data-mode="register"]').click();
+  await page.locator('#register-form input[name="name"]').fill("عميل واجهة الحساب");
+  await page.locator('#register-form input[name="email"]').fill(email);
+  await page.locator('#register-form input[name="password"]').fill("Synthetic-E2E-Password-2026");
+  await page.locator('#register-form button[type="submit"]').click();
+  await expect(page.locator("#logout-btn")).toBeVisible();
+  await expect(page.locator("#account-orders")).toBeVisible();
+
+  await page.locator("#logout-btn").click();
+  await expect(page.locator("#login-form")).toBeVisible();
+  await page.locator('#login-form input[name="email"]').fill(email);
+  await page.locator('#login-form input[name="password"]').fill("Synthetic-E2E-Password-2026");
+  await page.locator('#login-form button[type="submit"]').click();
+  await expect(page.locator("#logout-btn")).toBeVisible();
+  await expect(page.locator("#account-orders")).toBeVisible();
 });
