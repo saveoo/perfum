@@ -207,7 +207,6 @@ async fn process_outbox_with_endpoint(
     Ok(())
 }
 
-}
 async fn send_order_alert(
     api_base: &str,
     token: &str,
