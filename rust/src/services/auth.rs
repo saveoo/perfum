@@ -6,7 +6,10 @@ use axum::{
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use base64::{Engine, engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD}};
+use base64::{
+    Engine,
+    engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
+};
 use chrono::{Duration, SecondsFormat, Utc};
 use ipnet::IpNet;
 use pbkdf2::pbkdf2_hmac;
@@ -125,7 +128,14 @@ pub async fn register(
         Ok(result) => result.last_insert_rowid(),
         Err(error) if is_unique_violation(&error) => {
             tx.rollback().await?;
-            record_auth_event(&state.db, None, "register_failed", &ip, &user_agent(&headers)).await?;
+            record_auth_event(
+                &state.db,
+                None,
+                "register_failed",
+                &ip,
+                &user_agent(&headers),
+            )
+            .await?;
             return Err(AppError::Conflict(
                 "هذا البريد مسجّل بالفعل. سجّل الدخول بدلاً من إنشاء حساب جديد.",
             ));
@@ -134,8 +144,8 @@ pub async fn register(
     };
 
     let token = new_session_token();
-    let expires = (Utc::now() + Duration::days(SESSION_DAYS))
-        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let expires =
+        (Utc::now() + Duration::days(SESSION_DAYS)).to_rfc3339_opts(SecondsFormat::Secs, false);
     sqlx::query(
         "INSERT INTO customer_sessions (token_hash, user_id, created_at, expires_at)
          VALUES (?, ?, ?, ?)",
@@ -220,8 +230,8 @@ pub async fn login(
         email: user.try_get("email")?,
     };
     let token = new_session_token();
-    let expires = (Utc::now() + Duration::days(SESSION_DAYS))
-        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let expires =
+        (Utc::now() + Duration::days(SESSION_DAYS)).to_rfc3339_opts(SecondsFormat::Secs, false);
     sqlx::query(
         "INSERT INTO customer_sessions (token_hash, user_id, created_at, expires_at)
          VALUES (?, ?, ?, ?)",
@@ -282,7 +292,10 @@ pub async fn logout(
     }
 
     let cookie = cookie_header("", 0, &headers);
-    let mut response = (axum::http::StatusCode::OK, Json(serde_json::json!({"ok": true})))
+    let mut response = (
+        axum::http::StatusCode::OK,
+        Json(serde_json::json!({"ok": true})),
+    )
         .into_response();
     response.headers_mut().insert(header::SET_COOKIE, cookie);
     Ok(response)
@@ -427,8 +440,7 @@ async fn record_auth_event(
     .execute(pool)
     .await?;
 
-    let cutoff = (Utc::now() - Duration::days(180))
-        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let cutoff = (Utc::now() - Duration::days(180)).to_rfc3339_opts(SecondsFormat::Secs, false);
     sqlx::query("DELETE FROM auth_events WHERE created_at < ?")
         .bind(cutoff)
         .execute(pool)
@@ -465,9 +477,8 @@ fn cookie_header(token: &str, max_age: i64, headers: &HeaderMap) -> HeaderValue 
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.to_ascii_lowercase().starts_with("https://"));
 
-    let mut value = format!(
-        "{COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}"
-    );
+    let mut value =
+        format!("{COOKIE_NAME}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}");
     if secure {
         value.push_str("; Secure");
     }
@@ -508,7 +519,10 @@ fn request_ip(peer: Option<ConnectInfo<SocketAddr>>, headers: &HeaderMap) -> Str
             let Ok(candidate_ip) = candidate.trim().parse::<std::net::IpAddr>() else {
                 continue;
             };
-            if !trusted.iter().any(|network| network.contains(&candidate_ip)) {
+            if !trusted
+                .iter()
+                .any(|network| network.contains(&candidate_ip))
+            {
                 return candidate_ip.to_string();
             }
         }
@@ -542,12 +556,7 @@ fn hash_customer_password(password: &str) -> String {
     let mut salt = [0_u8; 16];
     OsRng.fill_bytes(&mut salt);
     let mut digest = [0_u8; 32];
-    pbkdf2_hmac::<Sha256>(
-        password.as_bytes(),
-        &salt,
-        PASSWORD_ITERATIONS,
-        &mut digest,
-    );
+    pbkdf2_hmac::<Sha256>(password.as_bytes(), &salt, PASSWORD_ITERATIONS, &mut digest);
     format!(
         "pbkdf2_sha256${PASSWORD_ITERATIONS}${}${}",
         URL_SAFE.encode(salt),
