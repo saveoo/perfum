@@ -1053,17 +1053,10 @@ async fn dashboard_summary_returns_store_metrics_and_recent_activity() {
 #[tokio::test]
 async fn order_idempotency_table_rejects_duplicate_keys_and_preserves_response() {
     let pool = test_pool().await;
-    sqlx::query(
-        "CREATE TABLE order_idempotency (
-            idempotency_key TEXT PRIMARY KEY,
-            request_hash TEXT NOT NULL,
-            response_json TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        )",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0001_order_idempotency.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO order_idempotency(idempotency_key,request_hash,response_json,created_at)
          VALUES('synthetic-key-0001','hash-a','{\"orderId\":7}','2026-12-27T00:00:00Z')",
