@@ -154,7 +154,7 @@ async fn order_tracking_accepts_formatted_phone_and_returns_legacy_envelope() {
     .await
     .unwrap();
 
-    let response = app(pool)
+    let response = app(pool.clone())
         .oneshot(
             Request::builder()
                 .uri("/api/orders/track?id=%2341&phone=010%201234-5678")
@@ -169,6 +169,18 @@ async fn order_tracking_accepts_formatted_phone_and_returns_legacy_envelope() {
     assert_eq!(json["order"]["id"], 41);
     assert_eq!(json["order"]["discountAmount"], 0);
     assert_eq!(json["order"]["status"], "new");
+
+    // A valid order identifier alone must never disclose another customer's order.
+    let denied = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/orders/track?id=41&phone=01099999999")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 404);
 }
 
 #[tokio::test]
