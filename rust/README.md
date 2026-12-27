@@ -90,13 +90,30 @@ bash rust/scripts/sqlite-backup.sh restore /mnt/secure-backups/saja-YYYYMMDDTHHM
 Rust now also serves the legacy admin order-alert, authentication-event, audit-log, review moderation, and store-settings endpoints. Review deletions and settings updates create audit records. Staff-account mutations and image upload remain explicitly pending; the existing admin UI must not treat those actions as migrated. The static HTML/CSS/JavaScript interface is still served as assets by Axum, so the frontend has not been rewritten in Leptos and does not require Python at runtime when the Rust server is used. This is a transitional state, not a production cutover approval.
 
 
+
+
+## Browser E2E tests
+
+The Playwright suite lives in `rust/e2e` and uses a disposable SQLite database plus a synthetic administrator password. It does not read the repository's database or contact production services.
+
+On a machine with the Rust release binary, SQLite CLI, Node.js 22, and Playwright Chromium installed:
+
+```sh
+cd rust/e2e
+npm install --no-audit --no-fund
+npx playwright install chromium
+npm test
+```
+
+The suite runs a desktop Chromium journey and a separate iPhone-sized Chromium emulation journey. Screenshots, video, traces, and the HTML report are generated on failures and uploaded by CI. Current coverage is intentionally a baseline and must be expanded for full admin module and checkout-form acceptance.
+
 ## SEO and background maintenance update (2026-12-27)
 
 - `GET /product.html?id=...` now renders the existing product HTML with product-specific title, meta description, canonical URL, Open Graph/Twitter tags, and schema.org Product JSON-LD from the active database record.
 - `GET /sitemap.xml` now emits the public static pages plus all non-archived product URLs from SQLite. `robots.txt` remains a static file.
 - Tokio runs database maintenance every six hours: aggregate/delete analytics older than 90 days transactionally, remove expired customer/admin sessions, and retain auth events for 180 days.
 - Analytics aggregation obtains the SQLite writer reservation before selecting rows, then writes daily totals and deletes raw events in one transaction to avoid concurrent duplicate aggregation.
-- Telegram order notifications, staff-account mutations, secure image upload, browser E2E, and deployment rehearsal remain outstanding. Do not cut over production.
+- Telegram order notifications, staff-account mutations, secure image upload, and deployment rehearsal remain outstanding. A baseline Playwright suite is now included and runs against a disposable Rust server; it does not yet cover every admin/storefront interaction. Do not cut over production.
 
 
 ## Admin, notifications, and image storage update (2026-12-27)
@@ -112,8 +129,8 @@ Rust now also serves the legacy admin order-alert, authentication-event, audit-l
 
 The Rust service now includes the legacy admin read/write routes described in `FEATURE_INVENTORY.md`, transactional order idempotency, an additive SQLite compatibility migration, durable Telegram notification outbox processing, image upload, product SEO rendering, sitemap generation, and scheduled analytics/session maintenance.
 
-The Rust CI pipeline has passed Rust formatting, Clippy with warnings denied, the complete Rust test suite, release compilation, Docker image construction, and a container check that Python and SQLite data files are excluded from the runtime image. Synthetic legacy-database migration tests, storefront JavaScript syntax checks, and a file-backed concurrent-checkout test are included in the gate.
+The successful CI run [52066861046](https://github.com/saveoo/perfum/actions/runs/52066861046) passed Rust formatting, Clippy with warnings denied, the complete Rust test suite, release compilation, synthetic SQLite backup/restore/retention, Playwright Chromium desktop/mobile baseline journeys, Docker image construction, and a container check that Python and SQLite data files are excluded from the runtime image. Synthetic legacy-database migration tests, storefront JavaScript syntax checks, and a file-backed concurrent-checkout test are included in the gate. The Playwright artifact is available [here](https://github.com/saveoo/perfum/actions/runs/52066861046/artifacts/17959001077).
 
-The browser interface remains the existing HTML/CSS/JavaScript assets served by Axum. It is not a Leptos rewrite. No production deployment, live-database migration, browser E2E rehearsal, real Telegram delivery check, backup/restore rehearsal, or Altare cutover has been performed. Do not switch production to Rust until those gates and owner decisions are complete.
+The browser interface remains the existing HTML/CSS/JavaScript assets served by Axum. It is not a Leptos rewrite. The browser suite is baseline coverage, not full acceptance coverage for all admin modules or every checkout interaction. No production deployment, live-database migration, real Telegram delivery check, protected production-like backup/restore rehearsal, or Altare staging/cutover has been performed. Do not switch production to Rust until those gates and owner decisions are complete.
 
 The old Python service remains in the repository as the rollback implementation. It is not copied into the Rust production image and is not needed by the Rust server at runtime.
