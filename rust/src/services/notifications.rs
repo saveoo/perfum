@@ -4,7 +4,14 @@ use serde_json::Value;
 
 /// Build the Arabic Telegram order alert without exposing any secret or personal
 /// data to application logs. The message is capped below Telegram's text limit.
-fn order_message(order_id: i64, name: &str, phone: &str, governorate: &str, total: i64, items: &[Value]) -> String {
+fn order_message(
+    order_id: i64,
+    name: &str,
+    phone: &str,
+    governorate: &str,
+    total: i64,
+    items: &[Value],
+) -> String {
     let mut lines = vec![
         format!("طلب جديد #{order_id} — دار سَجَى"),
         format!("العميل: {name} ({phone})"),
@@ -36,12 +43,21 @@ pub async fn notify_new_order(
     total: i64,
     items: Vec<Value>,
 ) {
-    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default().trim().to_owned();
-    let chat_id = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default().trim().to_owned();
+    let token = std::env::var("TELEGRAM_BOT_TOKEN")
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let chat_id = std::env::var("TELEGRAM_CHAT_ID")
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
     if token.trim().is_empty() || chat_id.trim().is_empty() {
         return;
     }
-    if token.len() > 256 || chat_id.len() > 128 || token.chars().any(|ch| matches!(ch, '/' | '?' | '#')) {
+    if token.len() > 256
+        || chat_id.len() > 128
+        || token.chars().any(|ch| matches!(ch, '/' | '?' | '#'))
+    {
         tracing::error!("Telegram notification configuration is invalid");
         return;
     }
@@ -101,7 +117,9 @@ mod tests {
 
     #[test]
     fn order_alert_is_bounded_for_large_carts() {
-        let items = (0..200).map(|i| json!({"name":format!("عطر طويل {i}"),"size":100,"qty":20})).collect::<Vec<_>>();
+        let items = (0..200)
+            .map(|i| json!({"name":format!("عطر طويل {i}"),"size":100,"qty":20}))
+            .collect::<Vec<_>>();
         let message = order_message(1, "عميل", "01012345678", "القاهرة", 1000, &items);
         assert!(message.chars().count() <= 3900);
     }

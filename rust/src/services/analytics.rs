@@ -349,7 +349,6 @@ mod maintenance_tests {
     }
 }
 
-
 #[cfg(test)]
 mod session_retention_tests {
     use super::run_maintenance;
@@ -375,21 +374,37 @@ mod session_retention_tests {
         }
         let now = Utc::now().to_rfc3339();
         let old = (Utc::now() - Duration::days(200)).to_rfc3339();
-        sqlx::query("INSERT INTO customer_sessions VALUES('expired','2000-01-01'),('active','2099-01-01')")
-            .execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO customer_sessions VALUES('expired','2000-01-01'),('active','2099-01-01')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::query("INSERT INTO admin_sessions VALUES('expired',''),('active','2099-01-01')")
-            .execute(&pool).await.unwrap();
+            .execute(&pool)
+            .await
+            .unwrap();
         sqlx::query("INSERT INTO auth_events VALUES(1,?),(2,?)")
-            .bind(&old).bind(&now).execute(&pool).await.unwrap();
+            .bind(&old)
+            .bind(&now)
+            .execute(&pool)
+            .await
+            .unwrap();
 
         run_maintenance(&pool).await.unwrap();
 
         let customer_sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM customer_sessions")
-            .fetch_one(&pool).await.unwrap();
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         let admin_sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM admin_sessions")
-            .fetch_one(&pool).await.unwrap();
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         let auth_events: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auth_events")
-            .fetch_one(&pool).await.unwrap();
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert_eq!(customer_sessions, 1);
         assert_eq!(admin_sessions, 1);
         assert_eq!(auth_events, 1);
