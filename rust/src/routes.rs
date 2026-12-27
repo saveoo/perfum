@@ -54,6 +54,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin/orders/export", get(admin_orders::export))
         .route("/api/admin/auth-events", get(admin_legacy::auth_events))
         .route("/api/admin/audit-log", get(admin_legacy::audit_log))
+        .route("/api/admin/staff", get(admin_legacy::staff))
         .route("/api/admin/reviews", get(admin_legacy::reviews))
         .route(
             "/api/admin/reviews/{id}",
