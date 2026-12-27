@@ -26,6 +26,17 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 7. Verify Altare's health check uses `/api/ready`, and configure log collection for structured tracing output.
 8. Do not cut over while staff mutations remain gated pending owner approval; image upload, Telegram delivery, dynamic SEO parity, and browser E2E still require staging verification.
 
+## Backup and restore utility
+
+The repository includes `rust/scripts/sqlite-backup.sh`. It uses SQLite's online `.backup` command (rather than copying the main database file), verifies `PRAGMA integrity_check`, writes timestamp/size metadata, restricts backup file permissions, and retains the newest 14 backups by default. The backup directory must be outside the Git working tree and should be a durable storage location independent of the application container.
+
+```sh
+bash rust/scripts/sqlite-backup.sh backup /persistent/saja.db /secure-backups 14
+bash rust/scripts/sqlite-backup.sh restore /secure-backups/saja-YYYYMMDDTHHMMSSZ.sqlite /isolated-restore/saja.db
+```
+
+Restore refuses to overwrite an existing destination. Rehearse with synthetic data or a protected staging copy. CI runs `rust/scripts/test-sqlite-backup.sh` against a synthetic WAL-mode database; a successful CI run is required before calling the backup test verified. This script does not configure Altare storage, remote replication, offsite retention, or provider snapshots; those must be configured and verified in the hosting account.
+
 ## Rollback
 
 - Keep the Python deployment configuration and previous release artifact unchanged until the Rust release is approved.
