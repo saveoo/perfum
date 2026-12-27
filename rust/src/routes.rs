@@ -177,7 +177,6 @@ async fn ready(State(state): State<AppState>) -> Result<Json<ReadyResponse>, App
     }))
 }
 
-
 async fn attach_request_id(mut request: Request, next: Next) -> Response {
     // Always replace caller-supplied IDs so they cannot inject log correlation values.
     let mut bytes = [0_u8; 16];
