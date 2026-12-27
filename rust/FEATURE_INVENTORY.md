@@ -112,6 +112,12 @@ The successful CI run 52066861046 verifies formatting, Clippy, the complete Rust
 - Employee account creation, role changes, activation/deactivation, password resets, and authentication changes remain Pending approval and are intentionally not implemented.
 
 
+## Additional admin authorization coverage (2026-12-28)
+
+- Added an HTTP-level integration test using synthetic admin sessions. It asserts that manager sessions are denied the owner-only staff directory, audit log, and 2FA setup routes, and that orders-role sessions are denied reports, analytics, and catalog access.
+- This test was committed after the last fully successful CI run. It is implemented but remains **pending CI verification**; do not count it as passed until the new workflow run completes successfully.
+
+
 ## Latest successful verification — 2026-12-27
 
 - Branch head at verification: `878fed167c8b59053f33297c0ad7235a80a297f2`.
