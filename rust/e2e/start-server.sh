@@ -72,7 +72,7 @@ export SAJA_DB_PATH="$DB"
 mkdir -p "$STATIC_DIR"
 find "$ROOT/saja-perfumes" -maxdepth 1 -type f \
   \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name 'robots.txt' \) \
-  -exec cp {} "$STATIC_DIR/" \\\;
+  -exec cp {} "$STATIC_DIR/" \;
 cp -a "$ROOT/saja-perfumes/images" "$STATIC_DIR/images"
 export SAJA_STATIC_DIR="$STATIC_DIR"
 export ADMIN_PASSWORD="synthetic-admin-password"
