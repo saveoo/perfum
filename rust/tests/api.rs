@@ -1219,3 +1219,130 @@ async fn checkout_replay_does_not_create_a_second_order_or_decrement_stock_twice
     .unwrap();
     assert_eq!(outbox_rows, 1);
 }
+
+
+#[tokio::test]
+async fn concurrent_file_backed_checkout_replays_one_order_and_reserves_stock_once() {
+    use sqlx::sqlite::SqliteConnectOptions;
+    use std::{str::FromStr, time::{Duration, SystemTime, UNIX_EPOCH}};
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "saja-checkout-concurrency-{}-{nonce}.sqlite",
+        std::process::id()
+    ));
+    let options = SqliteConnectOptions::from_str(&format!("sqlite:{}", path.display()))
+        .unwrap()
+        .create_if_missing(true)
+        .foreign_keys(true)
+        .busy_timeout(Duration::from_secs(10));
+    let pool = SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect_with(options)
+        .await
+        .unwrap();
+
+    sqlx::raw_sql(include_str!("../migrations/0001_order_idempotency.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TABLE products (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, price_50 INTEGER NOT NULL,
+            price_100 INTEGER NOT NULL, stock INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO products(id,name,price_50,price_100,stock) VALUES('concurrent-oud','عود اختباري',100,180,5)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT NOT NULL, phone TEXT NOT NULL,
+            governorate TEXT NOT NULL, address TEXT NOT NULL, notes TEXT NOT NULL,
+            gift_message TEXT NOT NULL, is_gift INTEGER NOT NULL, items_json TEXT NOT NULL,
+            subtotal INTEGER NOT NULL, discount_code TEXT NOT NULL, discount_amount INTEGER NOT NULL,
+            shipping_fee INTEGER NOT NULL, total INTEGER NOT NULL, status TEXT NOT NULL,
+            created_at TEXT NOT NULL, user_id INTEGER
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE order_status_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL,
+            old_status TEXT NOT NULL, new_status TEXT NOT NULL, note TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0003_notification_outbox.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let payload = serde_json::json!({
+        "idempotencyKey": "concurrent-checkout-key-00001",
+        "name": "عميل اختباري",
+        "phone": "01012345678",
+        "governorate": "القاهرة",
+        "address": "عنوان اختباري",
+        "notes": "",
+        "isGift": false,
+        "giftMessage": "",
+        "couponCode": "",
+        "items": [{"id":"concurrent-oud","size":"50","qty":2}]
+    }).to_string();
+    let request = || Request::builder()
+        .method(Method::POST)
+        .uri("/api/orders")
+        .header("content-type", "application/json")
+        .body(Body::from(payload.clone()))
+        .unwrap();
+    let router = app(pool.clone());
+    let (first, second) = tokio::join!(
+        router.clone().oneshot(request()),
+        router.oneshot(request())
+    );
+    let first = first.unwrap();
+    let second = second.unwrap();
+    assert!([201, 200].contains(&first.status().as_u16()));
+    assert!([201, 200].contains(&second.status().as_u16()));
+    let first_body = json_body(first).await;
+    let second_body = json_body(second).await;
+    assert_eq!(first_body, second_body);
+
+    let stock: i64 = sqlx::query_scalar("SELECT stock FROM products WHERE id='concurrent-oud'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let orders: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM orders")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let outbox: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM order_notification_outbox")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stock, 3);
+    assert_eq!(orders, 1);
+    assert_eq!(outbox, 1);
+
+    pool.close().await;
+    let _ = tokio::fs::remove_file(path).await;
+}
