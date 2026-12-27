@@ -90,7 +90,7 @@ pub struct SecurityEventsResponse {
 pub async fn register(
     State(state): State<AppState>,
     headers: HeaderMap,
-    peer: Option<ConnectInfo<SocketAddr>>,
+    peer: ConnectInfo<SocketAddr>,
     Json(input): Json<RegisterInput>,
 ) -> Result<Response, AppError> {
     let name = input.name.trim();
@@ -101,7 +101,7 @@ pub async fn register(
     if !valid_email(&email) {
         return Err(AppError::BadRequest("اكتب بريداً إلكترونياً صحيحاً."));
     }
-    if !(10..=200).contains(&input.password.len()) {
+    if !(10..=200).contains(&input.password.chars().count()) {
         return Err(AppError::BadRequest("يجب ألا تقل كلمة المرور عن 10 أحرف."));
     }
 
@@ -183,7 +183,7 @@ pub async fn register(
 pub async fn login(
     State(state): State<AppState>,
     headers: HeaderMap,
-    peer: Option<ConnectInfo<SocketAddr>>,
+    peer: ConnectInfo<SocketAddr>,
     Json(input): Json<LoginInput>,
 ) -> Result<Response, AppError> {
     let email = input.email.trim().to_lowercase();
@@ -263,7 +263,7 @@ pub async fn login(
 pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
-    peer: Option<ConnectInfo<SocketAddr>>,
+    peer: ConnectInfo<SocketAddr>,
 ) -> Result<Response, AppError> {
     let token = cookie_token(&headers);
     if !token.is_empty() && token.len() <= 128 {
@@ -499,7 +499,7 @@ fn cookie_token(headers: &HeaderMap) -> String {
         .unwrap_or_default()
 }
 
-fn request_ip(peer: Option<ConnectInfo<SocketAddr>>, headers: &HeaderMap) -> String {
+fn request_ip(peer: ConnectInfo<SocketAddr>, headers: &HeaderMap) -> String {
     let Some(peer_ip) = peer.map(|ConnectInfo(address)| address.ip()) else {
         return "unknown".to_owned();
     };

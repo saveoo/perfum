@@ -258,6 +258,7 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
                 .method(Method::POST)
                 .uri("/api/auth/register")
                 .header("content-type", "application/json")
+                .extension(axum::extract::ConnectInfo("127.0.0.1:12345".parse().unwrap()))
                 .body(Body::from(
                     r#"{"name":"عميل تجريبي","email":"customer@example.com","password":"a-long-test-password"}"#,
                 ))
@@ -299,6 +300,7 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
                 .method(Method::POST)
                 .uri("/api/auth/logout")
                 .header("cookie", cookie.as_str())
+                .extension(axum::extract::ConnectInfo("127.0.0.1:12345".parse().unwrap()))
                 .body(Body::empty())
                 .unwrap(),
         )
