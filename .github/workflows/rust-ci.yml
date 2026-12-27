@@ -6,6 +6,9 @@ on:
     branches: ["migration/rust-backend"]
     paths:
       - "rust/**"
+      - "saja-perfumes/*.html"
+      - "saja-perfumes/*.js"
+      - ".dockerignore"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
@@ -14,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: rust-migration-${{ github.ref }}
@@ -38,31 +41,14 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - name: Refresh lockfile
-        run: cargo generate-lockfile
-      - name: Format
-        run: cargo fmt --all
       - name: Verify format
         run: cargo fmt --all -- --check
-      - name: Commit rustfmt changes
-        if: github.event_name == 'push' && github.ref == 'refs/heads/migration/rust-backend'
-        working-directory: .
-        run: |
-          if git diff --quiet -- rust; then
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add rust
-          git commit -m "Apply rustfmt to Rust migration"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
-          git push
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Tests
         run: cargo test --all-features
       - name: Release build
-        run: cargo build --release
+        run: cargo build --locked --release
       - name: Install Node.js for storefront contract checks
         uses: actions/setup-node@v4
         with:
