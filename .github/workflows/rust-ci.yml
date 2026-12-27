@@ -119,3 +119,52 @@ jobs:
       - name: Verify Rust image excludes Python and database files
         working-directory: .
         run: docker run --rm --entrypoint /bin/sh saja-perfumes-rust:ci -c 'test ! -f /app/saja-perfumes/server.py && test ! -f /app/saja-perfumes/saja.db && ! command -v python3'
+      - name: Run Rust container against a synthetic persistent SQLite volume
+        working-directory: .
+        env:
+          ADMIN_PASSWORD: synthetic-admin-password
+        run: |
+          set -Eeuo pipefail
+          fixture_dir="$(mktemp -d)"
+          container_name="saja-rust-smoke-${GITHUB_RUN_ID}"
+          cleanup() {
+            docker rm -f "$container_name" >/dev/null 2>&1 || true
+            rm -rf "$fixture_dir"
+          }
+          trap cleanup EXIT
+          SAJA_E2E_DB_PATH="$fixture_dir/saja.db" SAJA_E2E_FIXTURE_ONLY=1 bash rust/e2e/start-server.sh
+          sudo chown -R 10001:10001 "$fixture_dir"
+          docker run -d --name "$container_name" \
+            -p 127.0.0.1:18766:8000 \
+            -v "$fixture_dir:/data" \
+            -e ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+            saja-perfumes-rust:ci
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:18766/api/ready >/dev/null; then ready=1; break; fi
+            if ! docker inspect -f '{{.State.Running}}' "$container_name" | grep -q true; then
+              docker logs "$container_name"
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          curl --fail --silent http://127.0.0.1:18766/index.html | grep -q 'سَجَى'
+          curl --fail --silent http://127.0.0.1:18766/shop.html | grep -q 'shop-grid'
+          curl --fail --silent http://127.0.0.1:18766/api/storefront/products | grep -q 'test-oud'
+          order_payload='{"idempotencyKey":"docker-smoke-order-0001","name":"عميل اختبار حاوية","phone":"01012345678","governorate":"الجيزة","address":"عنوان اختبار اصطناعي - شارع الحاوية","items":[{"id":"test-oud","size":"50","qty":1}]}'
+          order_response="$(curl --fail --silent --show-error -H 'Content-Type: application/json' -d "$order_payload" http://127.0.0.1:18766/api/orders)"
+          printf '%s' "$order_response" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);if(!x.orderId)process.exit(1)})'
+          admin_response="$(curl --fail --silent --show-error -H 'Content-Type: application/json' -d '{"password":"synthetic-admin-password"}' http://127.0.0.1:18766/api/admin/login)"
+          admin_token="$(printf '%s' "$admin_response" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).token||""))')"
+          test -n "$admin_token"
+          curl --fail --silent -H "Authorization: Bearer $admin_token" http://127.0.0.1:18766/api/admin/summary | grep -q '"'
+          docker restart "$container_name" >/dev/null
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:18766/api/ready >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          curl --fail --silent http://127.0.0.1:18766/api/storefront/products | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);const p=(x.products||[]).find(p=>p.id==="test-oud");if(!p||p.stock!==4)process.exit(1)})'
+          echo "Rust container smoke test passed; synthetic order and stock persisted across restart."
