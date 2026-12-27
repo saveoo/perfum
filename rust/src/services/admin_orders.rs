@@ -124,7 +124,7 @@ fn filters(filters: &OrderFilters) -> Result<(String, Vec<String>), AppError> {
     Ok((where_sql, params))
 }
 
-fn serialize_order(row: &sqlx::sqlite::SqliteRow) -> Result<Value, AppError> {
+pub(crate) fn serialize_order(row: &sqlx::sqlite::SqliteRow) -> Result<Value, AppError> {
     let items: String = row.try_get("items_json")?;
     let items: Value = serde_json::from_str(&items).unwrap_or_else(|_| Value::Array(vec![]));
     let gift_message: String = row.try_get("gift_message").unwrap_or_default();
