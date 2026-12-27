@@ -1369,6 +1369,76 @@ async fn readiness_fails_when_sqlite_pool_is_unavailable() {
 }
 
 #[tokio::test]
+async fn product_seo_route_renders_metadata_from_the_live_catalog_record() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE products (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+            family TEXT NOT NULL, badge TEXT NOT NULL DEFAULT '', image TEXT NOT NULL,
+            short_notes TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+            story TEXT NOT NULL DEFAULT '', top_notes TEXT NOT NULL DEFAULT '',
+            heart_notes TEXT NOT NULL DEFAULT '', base_notes TEXT NOT NULL DEFAULT '',
+            longevity INTEGER NOT NULL DEFAULT 80, sillage INTEGER NOT NULL DEFAULT 70,
+            price_50 INTEGER NOT NULL, price_100 INTEGER NOT NULL, stock INTEGER NOT NULL,
+            featured INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO products
+         (id,name,category,family,image,short_notes,description,top_notes,heart_notes,base_notes,
+          price_50,price_100,stock,featured,created_at)
+         VALUES ('oud','العود','oud','شرقي','images/hero-oud.jpg','زعفران','نفحات دافئة',
+                 'هيل','ورد','عنبر',780,1290,25,1,'2026-01-01')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../saja-perfumes");
+    let router = routes::router(AppState { db: pool }, &static_dir);
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/product.html?id=oud")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 200);
+    let html = response.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8(html.to_vec()).unwrap();
+    assert!(html.contains("<title>العود — سَجَى</title>"));
+    assert!(html.contains("https://perfum.go.altare.global/product.html?id=oud"));
+    assert!(html.contains("زعفران نفحات دافئة"));
+    assert!(html.contains(r#"\"@type\":\"Product\""#));
+    assert!(html.contains(r#"\"lowPrice\":780"#));
+    assert!(html.contains(r#"\"highPrice\":1290"#));
+    assert!(html.contains(r#"\"availability\":\"https://schema.org/InStock\""#));
+}
+
+#[tokio::test]
+async fn product_seo_route_rejects_unknown_or_unsafe_product_ids() {
+    let pool = test_pool().await;
+    let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../saja-perfumes");
+    let router = routes::router(AppState { db: pool }, &static_dir);
+
+    for uri in ["/product.html?id=missing", "/product.html?id=../secret"] {
+        let response = router
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 404, "unexpected response for {uri}");
+    }
+}
+
+#[tokio::test]
 async fn rust_server_serves_all_primary_storefront_and_admin_pages() {
     let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../saja-perfumes");
     let app = routes::router(
