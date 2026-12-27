@@ -64,7 +64,7 @@ struct MeResponse {
 
 pub async fn guard(
     State(state): State<AppState>,
-    mut request: Request<axum::body::Body>,
+    mut request: axum::extract::Request,
     next: Next,
 ) -> Response {
     let path = request.uri().path().to_owned();
