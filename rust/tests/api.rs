@@ -896,7 +896,7 @@ async fn reports_aggregate_revenue_products_and_cairo_calendar_days() {
     sqlx::query(
         "INSERT INTO orders(id,total,status,created_at,items_json,governorate) VALUES
          (1,600,'delivered','2026-12-26T22:30:00+00:00',
-          '[{""id"":""oud"",""name"":""عود"",""qty"":2,""unitPrice"":300,""lineTotal"":600}]','الجيزة'),
+          '[{\\"id\\":\\"oud\\",\\"name\\":\\"عود\\",\\"qty\\":2,\\"unitPrice\\":300,\\"lineTotal\\":600}]','الجيزة'),
          (2,500,'cancelled','2026-12-26T23:00:00+00:00','[]','القاهرة')",
     )
     .execute(&pool)
