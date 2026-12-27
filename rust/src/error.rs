@@ -9,6 +9,7 @@ use serde::Serialize;
 pub enum AppError {
     BadRequest(&'static str),
     Unauthorized(&'static str),
+    Forbidden(&'static str),
     TooManyRequests(&'static str),
     Conflict(&'static str),
     NotFound(&'static str),
@@ -25,6 +26,7 @@ impl IntoResponse for AppError {
         let (status, message) = match self {
             Self::BadRequest(message) => (StatusCode::BAD_REQUEST, message),
             Self::Unauthorized(message) => (StatusCode::UNAUTHORIZED, message),
+            Self::Forbidden(message) => (StatusCode::FORBIDDEN, message),
             Self::TooManyRequests(message) => (StatusCode::TOO_MANY_REQUESTS, message),
             Self::Conflict(message) => (StatusCode::CONFLICT, message),
             Self::NotFound(message) => (StatusCode::NOT_FOUND, message),

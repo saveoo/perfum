@@ -5,3 +5,7 @@ pub mod products;
 pub mod settings;
 
 pub mod coupons;
+
+pub mod analytics;
+
+pub mod reviews;
