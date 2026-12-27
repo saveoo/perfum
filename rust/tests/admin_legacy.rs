@@ -162,7 +162,6 @@ async fn owner_only_audit_log_rejects_non_owner_roles() {
     assert_eq!(response.status(), 403);
 }
 
-
 #[tokio::test]
 async fn owner_staff_directory_never_exposes_credentials_or_totp_secrets() {
     let pool = pool().await;
@@ -170,7 +169,8 @@ async fn owner_staff_directory_never_exposes_credentials_or_totp_secrets() {
         .execute(&pool).await.unwrap();
     let response = app(pool)
         .oneshot(admin_request(Method::GET, "/api/admin/staff", None))
-        .await.unwrap();
+        .await
+        .unwrap();
     assert_eq!(response.status(), 200);
     let json = body(response).await;
     assert_eq!(json["staff"][0]["username"], "worker");
@@ -178,15 +178,25 @@ async fn owner_staff_directory_never_exposes_credentials_or_totp_secrets() {
     assert_eq!(json["staff"][0]["twoFactorEnabled"], true);
     assert!(json["staff"][0].get("password_hash").is_none());
     assert!(json["staff"][0].get("totp_secret").is_none());
-    assert!(json["roles"].as_array().unwrap().iter().all(|role| role["id"] != "owner"));
+    assert!(
+        json["roles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|role| role["id"] != "owner")
+    );
 }
 
 #[tokio::test]
 async fn staff_directory_is_owner_only() {
     let pool = pool().await;
-    sqlx::query("UPDATE admin_sessions SET actor_role='manager'").execute(&pool).await.unwrap();
+    sqlx::query("UPDATE admin_sessions SET actor_role='manager'")
+        .execute(&pool)
+        .await
+        .unwrap();
     let response = app(pool)
         .oneshot(admin_request(Method::GET, "/api/admin/staff", None))
-        .await.unwrap();
+        .await
+        .unwrap();
     assert_eq!(response.status(), 403);
 }

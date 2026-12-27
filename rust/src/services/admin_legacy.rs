@@ -278,7 +278,6 @@ pub async fn update_settings(
     ))
 }
 
-
 /// Read-only employee directory. Password hashes and TOTP secrets are never selected
 /// or serialized; staff mutations remain a separate owner-approved migration.
 pub async fn staff(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
