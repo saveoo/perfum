@@ -258,7 +258,22 @@ test("administrator can operate every migrated non-employee module with syntheti
   }
 
   const staff = await api("GET", "/api/admin/staff");
+  expect(staff.ok()).toBeTruthy();
   expect(JSON.stringify(await staff.json())).not.toMatch(/password_hash|totp_secret/i);
+
+  const imageUpload = await api("POST", "/api/admin/upload", {
+    dataUrl: "data:image/png;base64,iVBORw0KGgo="
+  });
+  expect(imageUpload.status()).toBe(201);
+  const imagePath = (await imageUpload.json()).path;
+  expect(imagePath).toMatch(/^images\\/prod-[a-f0-9]{24}\\.png$/);
+  const publicImage = await page.request.get(`/${imagePath}`);
+  expect(publicImage.ok()).toBeTruthy();
+
+  const spoofedImage = await api("POST", "/api/admin/upload", {
+    dataUrl: "data:image/png;base64,bm90LWFuLWltYWdl"
+  });
+  expect(spoofedImage.status()).toBe(400);
 
   const logout = await api("POST", "/api/admin/logout");
   expect(logout.ok()).toBeTruthy();
