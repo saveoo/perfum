@@ -117,11 +117,13 @@ pub async fn create(
             "مفتاح الطلب غير صالح. أعد تحميل صفحة إتمام الشراء.",
         ));
     }
-    let request_bytes = serde_json::to_vec(&input)
+    let customer = auth::current_customer(&state.db, &headers).await?;
+    // Bind the replay key to the authenticated customer (or guest identity) as
+    // well as the payload, preventing a key copied across sessions from replaying
+    // another customer's checkout result.
+    let request_bytes = serde_json::to_vec(&(customer.as_ref().map(|user| user.id), &input))
         .map_err(|_| AppError::BadRequest("تعذّر التحقق من بيانات الطلب."))?;
     let request_hash = hex::encode(Sha256::digest(request_bytes));
-
-    let customer = auth::current_customer(&state.db, &headers).await?;
     let mut tx = state.db.begin().await?;
     // Reserve SQLite writer before checking the key to serialize concurrent retries.
     sqlx::query(
