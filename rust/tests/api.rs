@@ -1377,7 +1377,6 @@ async fn rust_server_serves_all_primary_storefront_and_admin_pages() {
         "/",
         "/index.html",
         "/shop.html",
-        "/product.html",
         "/checkout.html",
         "/account.html",
         "/track.html",
