@@ -33,6 +33,7 @@ async fn health_endpoint_is_available() {
         .oneshot(
             Request::builder()
                 .uri("/api/health")
+                .header("x-request-id", "spoofed-client-id")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -46,6 +47,7 @@ async fn health_endpoint_is_available() {
         .and_then(|value| value.to_str().ok())
         .expect("request ID response header");
     assert_eq!(request_id.len(), 32);
+    assert_ne!(request_id, "spoofed-client-id");
     assert!(request_id.chars().all(|character| character.is_ascii_hexdigit()));
     let json = json_body(response).await;
     assert_eq!(json["status"], "ok");
