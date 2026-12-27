@@ -500,9 +500,7 @@ fn cookie_token(headers: &HeaderMap) -> String {
 }
 
 fn request_ip(peer: ConnectInfo<SocketAddr>, headers: &HeaderMap) -> String {
-    let Some(peer_ip) = peer.map(|ConnectInfo(address)| address.ip()) else {
-        return "unknown".to_owned();
-    };
+    let peer_ip = peer.0.ip();
 
     let trusted = env::var("SAJA_TRUSTED_PROXY_IPS")
         .unwrap_or_default()

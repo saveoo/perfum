@@ -1,7 +1,7 @@
 use axum::{Json, extract::{State, Query}, http::HeaderMap};
 use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Row, SqlitePool};
+use sqlx::Row;
 
 use crate::{error::AppError, routes::AppState, services::auth};
 
@@ -140,3 +140,8 @@ pub async fn track(State(state):State<AppState>,Query(query):Query<TrackQuery>)-
 }
 pub fn normalize_phone(input:&str)->String{input.chars().filter_map(|c|{let n=c as u32;if (0x0660..=0x0669).contains(&n){char::from_u32(n-0x0660+48)}else if (0x06f0..=0x06f9).contains(&n){char::from_u32(n-0x06f0+48)}else if c==' '||c=='-'{None}else{Some(c)}}).collect()}
 pub fn is_egyptian_mobile(phone:&str)->bool{let b=phone.as_bytes();b.len()==11&&b.starts_with(b"01")&&matches!(b[2],b'0'|b'1'|b'2'|b'5')&&b.iter().all(u8::is_ascii_digit)}
+
+
+pub fn utc_now() -> String {
+    Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false)
+}
