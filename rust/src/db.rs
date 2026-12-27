@@ -34,16 +34,7 @@ pub async fn connect(path: &Path) -> anyhow::Result<SqlitePool> {
 pub async fn apply_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
     let mut tx = pool.begin().await?;
 
-    for table in [
-        "products",
-        "users",
-        "customer_sessions",
-        "orders",
-        "coupons",
-        "reviews",
-        "messages",
-        "newsletter",
-    ] {
+    for table in ["products", "orders"] {
         let exists: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
         )
@@ -206,13 +197,7 @@ mod tests {
 
         for statement in [
             "CREATE TABLE products(id TEXT PRIMARY KEY,stock INTEGER NOT NULL,created_at TEXT NOT NULL)",
-            "CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT NOT NULL)",
-            "CREATE TABLE customer_sessions(token_hash TEXT PRIMARY KEY,user_id INTEGER,created_at TEXT,expires_at TEXT)",
             "CREATE TABLE orders(id INTEGER PRIMARY KEY,phone TEXT NOT NULL,notes TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL)",
-            "CREATE TABLE coupons(code TEXT PRIMARY KEY,percent INTEGER NOT NULL,active INTEGER NOT NULL,created_at TEXT NOT NULL)",
-            "CREATE TABLE reviews(id INTEGER PRIMARY KEY,product_id TEXT NOT NULL,author TEXT NOT NULL,rating INTEGER NOT NULL,comment TEXT NOT NULL,created_at TEXT NOT NULL)",
-            "CREATE TABLE messages(id INTEGER PRIMARY KEY,name TEXT NOT NULL,phone TEXT,email TEXT,message TEXT,created_at TEXT)",
-            "CREATE TABLE newsletter(id INTEGER PRIMARY KEY,email TEXT NOT NULL,created_at TEXT NOT NULL)",
         ] {
             sqlx::query(statement).execute(&pool).await.unwrap();
         }
