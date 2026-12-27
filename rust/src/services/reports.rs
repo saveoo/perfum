@@ -66,7 +66,7 @@ pub async fn summary(
         "SELECT total,status,created_at,items_json,governorate
          FROM orders
          WHERE julianday(created_at)>=julianday(?) AND julianday(created_at)<julianday(?)
-         ORDER BY julianday(created_at) ASC"
+         ORDER BY julianday(created_at) ASC",
     )
     .bind(start_utc)
     .bind(end_utc)
@@ -84,7 +84,9 @@ pub async fn summary(
     while cursor <= to {
         let day = cursor.to_string();
         daily.insert(day.clone(), json!({"date":day,"orders":0,"revenue":0}));
-        cursor = cursor.succ_opt().ok_or(AppError::BadRequest("تاريخ التقرير غير صالح."))?;
+        cursor = cursor
+            .succ_opt()
+            .ok_or(AppError::BadRequest("تاريخ التقرير غير صالح."))?;
     }
 
     for row in &rows {
@@ -114,23 +116,50 @@ pub async fn summary(
             entry["revenue"] = json!(entry["revenue"].as_i64().unwrap_or(0) + total);
         }
 
-        let governorate: String = row.try_get("governorate").unwrap_or_else(|_| "غير محدد".to_owned());
+        let governorate: String = row
+            .try_get("governorate")
+            .unwrap_or_else(|_| "غير محدد".to_owned());
         let gov = governorates.entry(governorate).or_default();
         gov.0 += 1;
         gov.1 += total;
 
-        let items: String = row.try_get("items_json").unwrap_or_else(|_| "[]".to_owned());
+        let items: String = row
+            .try_get("items_json")
+            .unwrap_or_else(|_| "[]".to_owned());
         let parsed_items: Value = serde_json::from_str(&items).unwrap_or_else(|_| json!([]));
         if let Some(items) = parsed_items.as_array() {
             for item in items {
-                let Some(object) = item.as_object() else { continue };
-                let id = object.get("id").and_then(Value::as_str).unwrap_or("").trim();
-                if id.is_empty() { continue; }
-                let name = object.get("name").and_then(Value::as_str).unwrap_or(id).to_owned();
-                let qty = object.get("qty").and_then(Value::as_i64).unwrap_or(0).max(0);
-                let unit = object.get("unitPrice").and_then(Value::as_i64).unwrap_or(0).max(0);
-                let line = object.get("lineTotal").and_then(Value::as_i64)
-                    .unwrap_or_else(|| unit.saturating_mul(qty)).max(0);
+                let Some(object) = item.as_object() else {
+                    continue;
+                };
+                let id = object
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                if id.is_empty() {
+                    continue;
+                }
+                let name = object
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(id)
+                    .to_owned();
+                let qty = object
+                    .get("qty")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    .max(0);
+                let unit = object
+                    .get("unitPrice")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0)
+                    .max(0);
+                let line = object
+                    .get("lineTotal")
+                    .and_then(Value::as_i64)
+                    .unwrap_or_else(|| unit.saturating_mul(qty))
+                    .max(0);
                 let entry = products.entry(id.to_owned()).or_insert((name, 0, 0));
                 entry.1 += qty;
                 entry.2 += line;
@@ -142,16 +171,29 @@ pub async fn summary(
     let mut top_products = products.into_iter().map(|(id,(name,quantity,product_revenue))| {
         json!({"id":id,"name":name,"quantity":quantity,"revenue":product_revenue})
     }).collect::<Vec<_>>();
-    top_products.sort_by(|a,b| {
-        b["quantity"].as_i64().unwrap_or(0).cmp(&a["quantity"].as_i64().unwrap_or(0))
-            .then_with(|| b["revenue"].as_i64().unwrap_or(0).cmp(&a["revenue"].as_i64().unwrap_or(0)))
+    top_products.sort_by(|a, b| {
+        b["quantity"]
+            .as_i64()
+            .unwrap_or(0)
+            .cmp(&a["quantity"].as_i64().unwrap_or(0))
+            .then_with(|| {
+                b["revenue"]
+                    .as_i64()
+                    .unwrap_or(0)
+                    .cmp(&a["revenue"].as_i64().unwrap_or(0))
+            })
     });
     top_products.truncate(10);
 
     let mut governorate_rows = governorates.into_iter().map(|(governorate,(orders,gov_revenue))| {
         json!({"governorate":governorate,"orders":orders,"revenue":gov_revenue})
     }).collect::<Vec<_>>();
-    governorate_rows.sort_by(|a,b| b["revenue"].as_i64().unwrap_or(0).cmp(&a["revenue"].as_i64().unwrap_or(0)));
+    governorate_rows.sort_by(|a, b| {
+        b["revenue"]
+            .as_i64()
+            .unwrap_or(0)
+            .cmp(&a["revenue"].as_i64().unwrap_or(0))
+    });
 
     Ok(Json(json!({
         "from":from.to_string(),

@@ -702,7 +702,6 @@ async fn orders_and_customers_admin_exports_are_not_public() {
     assert_eq!(response.status(), 401);
 }
 
-
 #[tokio::test]
 async fn coupon_admin_lifecycle_is_audited_and_expiry_is_checked_in_cairo_date() {
     let pool = test_pool().await;
@@ -756,7 +755,9 @@ async fn coupon_admin_lifecycle_is_audited_and_expiry_is_checked_in_cairo_date()
                 .uri("/api/admin/coupons")
                 .header("authorization", "Bearer coupon-owner")
                 .header("content-type", "application/json")
-                .body(Body::from(r#"{"code":"summer-20","percent":20,"usageLimit":5,"expiresAt":"2099-12-31"}"#))
+                .body(Body::from(
+                    r#"{"code":"summer-20","percent":20,"usageLimit":5,"expiresAt":"2099-12-31"}"#,
+                ))
                 .unwrap(),
         )
         .await
@@ -863,7 +864,6 @@ async fn coupon_management_is_protected_and_rejects_invalid_values() {
         .unwrap();
     assert_eq!(response.status(), 401);
 }
-
 
 #[tokio::test]
 async fn reports_aggregate_revenue_products_and_cairo_calendar_days() {

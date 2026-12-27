@@ -59,7 +59,6 @@ pub async fn validate(
     }))
 }
 
-
 pub fn is_expired(expires: &str) -> bool {
     let value = expires.trim();
     if value.is_empty() {
