@@ -37,7 +37,10 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin", any(admin::not_found))
         .route("/api/admin/me", get(admin::me))
         .route("/api/admin/orders", get(admin_orders::list))
-        .route("/api/admin/orders/{id}", get(admin_orders::detail).patch(admin_orders::update_status))
+        .route(
+            "/api/admin/orders/{id}",
+            get(admin_orders::detail).patch(admin_orders::update_status),
+        )
         .route("/api/admin/orders/{id}/notes", post(admin_orders::add_note))
         .route("/api/admin/logout", post(admin::logout))
         .route("/api/admin/2fa/setup", post(admin::totp_setup))
