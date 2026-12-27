@@ -143,7 +143,10 @@ test("customer and administrator sessions work with synthetic credentials", asyn
 });
 
 
-test("administrator can operate every migrated non-employee module with synthetic data", async ({ page }) => {
+test("administrator can operate every migrated non-employee module with synthetic data", async ({ page }, testInfo) => {
+  const suffix = `${Date.now()}${testInfo.retry}`;
+  const productId = `e2e-admin-${suffix}`;
+  const couponCode = `E2E${suffix.slice(-8)}`;
   const unauthorized = await page.request.get("/api/admin/orders");
   expect(unauthorized.status()).toBe(401);
 
@@ -191,7 +194,7 @@ test("administrator can operate every migrated non-employee module with syntheti
   expect((await products.json()).products.length).toBeGreaterThan(0);
 
   const createProduct = await api("POST", "/api/admin/products", {
-    id: "e2e-admin-product",
+    id: productId,
     name: "منتج إدارة اصطناعي",
     category: "oud",
     family: "عود واختبار",
@@ -208,7 +211,7 @@ test("administrator can operate every migrated non-employee module with syntheti
   });
   expect(createProduct.status()).toBe(201);
 
-  const updateProduct = await api("PATCH", "/api/admin/products/e2e-admin-product", {
+  const updateProduct = await api("PATCH", `/api/admin/products/${productId}`, {
     name: "منتج إدارة اصطناعي معدل",
     stock: 7
   });
@@ -218,18 +221,18 @@ test("administrator can operate every migrated non-employee module with syntheti
   const archiveProduct = await api("DELETE", "/api/admin/products/e2e-admin-product");
   expect(archiveProduct.ok()).toBeTruthy();
   const archivedProducts = await api("GET", "/api/admin/products?archived=1");
-  expect(JSON.stringify(await archivedProducts.json())).toContain("e2e-admin-product");
+  expect(JSON.stringify(await archivedProducts.json())).toContain(productId);
 
   const couponList = await api("GET", "/api/admin/coupons");
   expect(couponList.ok()).toBeTruthy();
   const createCoupon = await api("POST", "/api/admin/coupons", {
-    code: "E2E20",
+    code: couponCode,
     percent: 20,
     usageLimit: 3,
     expiresAt: ""
   });
   expect(createCoupon.status()).toBe(201);
-  const updateCoupon = await api("PATCH", "/api/admin/coupons/E2E20", {
+  const updateCoupon = await api("PATCH", `/api/admin/coupons/${couponCode}`, {
     active: false,
     percent: 15
   });
