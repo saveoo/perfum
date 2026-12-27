@@ -5,7 +5,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use tower_http::{services::ServeDir, trace::TraceLayer};
 
-use crate::{error::AppError, services::products};
+use crate::{error::AppError, services::{products, settings}};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -30,6 +30,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/ready", get(ready))
         // Keep the existing public API paths and response contract.
         .route("/api/products", get(products::list_public))
+        .route("/api/settings", get(settings::get_public))
         .route("/api/products/{id}", get(products::get_public))
         .route("/api/storefront/products", get(products::list_public))
         .fallback_service(ServeDir::new(static_dir).append_index_html_on_directories(true))
