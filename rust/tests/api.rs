@@ -1429,7 +1429,8 @@ async fn product_seo_route_rejects_unknown_or_unsafe_product_ids() {
         "CREATE TABLE products (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
             family TEXT NOT NULL, image TEXT NOT NULL, price_50 INTEGER NOT NULL,
-            price_100 INTEGER NOT NULL, stock INTEGER NOT NULL
+            price_100 INTEGER NOT NULL, stock INTEGER NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0
         )",
     )
     .execute(&pool)
