@@ -318,7 +318,10 @@ fn permission_for(path: &str, method: &axum::http::Method) -> Option<&'static st
     {
         return Some("owner.only");
     }
-    if path.starts_with("/api/admin/orders") || path.starts_with("/api/admin/customers") {
+    if path.starts_with("/api/admin/customers") {
+        return Some("customers.read");
+    }
+    if path.starts_with("/api/admin/orders") {
         return Some(if method == axum::http::Method::GET {
             "orders.read"
         } else {

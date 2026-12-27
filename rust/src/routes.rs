@@ -12,7 +12,7 @@ use tower_http::{services::ServeDir, trace::TraceLayer};
 use crate::{
     error::AppError,
     services::{
-        admin, admin_orders, analytics, auth, communication, coupons, orders, products, reviews,
+        admin, admin_customers, admin_orders, analytics, auth, communication, coupons, orders, products, reviews,
         settings,
     },
 };
@@ -38,6 +38,8 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin", any(admin::not_found))
         .route("/api/admin/me", get(admin::me))
         .route("/api/admin/orders", get(admin_orders::list))
+        .route("/api/admin/customers", get(admin_customers::list))
+        .route("/api/admin/customers/{phone}", get(admin_customers::detail))
         .route(
             "/api/admin/orders/{id}",
             get(admin_orders::detail).patch(admin_orders::update_status),
