@@ -1,5 +1,8 @@
 use anyhow::Context;
-use saja_perfumes::{config, db, routes, services::{analytics, notifications}};
+use saja_perfumes::{
+    config, db, routes,
+    services::{analytics, notifications},
+};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 

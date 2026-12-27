@@ -26,7 +26,11 @@ fn order_message(
         let size = item
             .get("size")
             .and_then(Value::as_i64)
-            .or_else(|| item.get("size").and_then(Value::as_str).and_then(|value| value.parse().ok()))
+            .or_else(|| {
+                item.get("size")
+                    .and_then(Value::as_str)
+                    .and_then(|value| value.parse().ok())
+            })
             .unwrap_or_default();
         let quantity = item.get("qty").and_then(Value::as_i64).unwrap_or_default();
         lines.push(format!("- {product} ({size} مل × {quantity})"));
@@ -43,15 +47,21 @@ fn order_message(
 /// row are committed together; delivery is at-least-once because Telegram does
 /// not expose an idempotency key for sendMessage.
 pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default().trim().to_owned();
-    let chat_id = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default().trim().to_owned();
+    let token = std::env::var("TELEGRAM_BOT_TOKEN")
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let chat_id = std::env::var("TELEGRAM_CHAT_ID")
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
     if token.trim().is_empty() || chat_id.trim().is_empty() {
         return Ok(());
     }
 
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
-    let stale_before = (Utc::now() - chrono::Duration::minutes(5))
-        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let stale_before =
+        (Utc::now() - chrono::Duration::minutes(5)).to_rfc3339_opts(SecondsFormat::Secs, false);
     let mut tx = pool.begin().await?;
 
     // A worker that crashed after claiming a row leaves it recoverable after
@@ -146,7 +156,11 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .bind(outbox_id)
         .execute(pool)
         .await?;
-        tracing::error!(order_id, attempts, "Telegram order notification exhausted retries");
+        tracing::error!(
+            order_id,
+            attempts,
+            "Telegram order notification exhausted retries"
+        );
     } else {
         let exponent = attempts.saturating_sub(1).min(8) as u32;
         let backoff_seconds = (15_i64 * (1_i64 << exponent)).min(3600);
@@ -162,7 +176,12 @@ pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .bind(outbox_id)
         .execute(pool)
         .await?;
-        tracing::warn!(order_id, attempts, backoff_seconds, "Telegram order notification scheduled for retry");
+        tracing::warn!(
+            order_id,
+            attempts,
+            backoff_seconds,
+            "Telegram order notification scheduled for retry"
+        );
     }
 
     Ok(())
@@ -209,14 +228,20 @@ async fn send_order_alert(
                     Ok(payload) if payload.get("ok").and_then(Value::as_bool) == Some(true) => {
                         return true;
                     }
-                    _ => tracing::warn!(attempt = attempt + 1, "Telegram API did not confirm order alert"),
+                    _ => tracing::warn!(
+                        attempt = attempt + 1,
+                        "Telegram API did not confirm order alert"
+                    ),
                 }
             }
             Ok(response) => {
                 tracing::warn!(status = %response.status(), attempt = attempt + 1, "Telegram order alert was rejected");
             }
             Err(_) => {
-                tracing::warn!(attempt = attempt + 1, "Telegram order alert delivery failed");
+                tracing::warn!(
+                    attempt = attempt + 1,
+                    "Telegram order alert delivery failed"
+                );
             }
         }
         if attempt < 2 {
