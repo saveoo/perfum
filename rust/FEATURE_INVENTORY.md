@@ -53,7 +53,7 @@ The production schema may include additive columns and indexes beyond the declar
 - Admin image upload: pending secure Rust implementation (file signature, size, storage path, collision resistance, and static URL checks).
 - Telegram order notifications: legacy implementation exists; equivalent Rust delivery/retry/secret handling is not present. The Rust order path does not yet enqueue or deliver Telegram alerts.
 - Background maintenance: Rust now runs a six-hour Tokio maintenance task for 90-day analytics aggregation, 180-day auth-event retention, and expired customer/admin session cleanup. Analytics aggregation reserves the SQLite writer before reading and deletes source rows in the same transaction to prevent concurrent double counting; the maintenance behavior has unit coverage, pending CI confirmation.
-- Dynamic per-product SEO: Rust now serves `/product.html?id=...` from the active product record, preserving the existing static page and storefront JavaScript while rendering title, description, canonical, Open Graph, Twitter metadata, and Product JSON-LD. `/sitemap.xml` is generated from active database products; `robots.txt` remains a static asset. SEO unit tests are added, pending CI confirmation.
+- Dynamic per-product SEO: Rust now serves `/product.html?id=...` from the active product record, preserving the existing static page and storefront JavaScript while rendering title, description, canonical, Open Graph, Twitter metadata, and Product JSON-LD. `/sitemap.xml` is generated from active database products; `robots.txt` remains a static asset. SEO unit tests are added and passed in GitHub Actions (format, Clippy, full test suite, and release build).
 - Customer password reset, profile editing, and saved-address management were not found as dedicated API handlers in the inspected Python server. They are not legacy endpoints to port, but remain unmet items if required in the new product scope.
 - Leptos SSR/hydration has not been adopted. Existing HTML/CSS/JS are static assets; that is acceptable as a transitional frontend, but must not be described as a Rust frontend rewrite.
 - Browser end-to-end coverage, concurrency stress, real Altare-like deployment rehearsal, backup/restore rehearsal, and monitoring/alerting remain outstanding.
@@ -64,3 +64,8 @@ The production schema may include additive columns and indexes beyond the declar
 - Do not change customer credential formats, owner password, employee accounts, TOTP enrollment, or production sessions as part of this code-only phase.
 - The repository tree currently contains `saja-perfumes/saja.db`. Its bytes were not retrieved. Treat this as a repository hygiene/security incident to review separately; do not delete it or rewrite Git history during this migration task.
 - Never run schema-changing SQL against the live database in this phase.
+
+
+## Verification update
+
+The GitHub Actions Rust quality gate completed successfully on 2026-12-27: rustfmt verification, Clippy with warnings denied, all Rust tests, and release compilation. The successful run is linked from the migration branch Actions page. This is source/build verification only; it does not replace browser E2E, a Docker image build, Altare staging rehearsal, or production data compatibility testing.
