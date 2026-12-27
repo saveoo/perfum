@@ -123,3 +123,12 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | Crash recovery | Implemented; stale processing claims are eligible again after five minutes |
 | Delivery semantics | At-least-once; a rare duplicate is possible if Telegram accepts a message immediately before process failure |
 | Staging verification | Pending real Telegram credentials and a controlled test order |
+
+
+## Requested features not present in the legacy Python API
+
+| Requested capability | Current finding | Status / dependency |
+|---|---|---|
+| Customer password recovery | No legacy reset endpoint or mail-delivery flow exists in `server.py` or `account.html`. | Not implemented. Requires a verified email provider/configuration, token-expiry and abuse controls, and a separately approved authentication-flow change. Existing login/password hashes remain untouched. |
+| Customer profile editing | No legacy profile-update endpoint or UI exists. | Not implemented; new product functionality rather than a compatibility migration. |
+| Saved customer addresses | No legacy address-book table or API exists. | Not implemented; requires a new customer-owned schema/API/UI and ownership tests. |
