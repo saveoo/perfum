@@ -1,23 +1,35 @@
-use axum::{body::Body, http::Request};
+use axum::{
+    body::Body,
+    http::{Method, Request},
+};
 use http_body_util::BodyExt;
-use sqlx::sqlite::SqlitePoolOptions;
+use saja_perfumes::{routes, routes::AppState};
+use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
 use tower::ServiceExt;
 
-use saja_perfumes::{routes, routes::AppState};
-
-#[tokio::test]
-async fn health_endpoint_is_available() {
-    let pool = SqlitePoolOptions::new()
+async fn test_pool() -> SqlitePool {
+    SqlitePoolOptions::new()
         .max_connections(1)
         .connect("sqlite::memory:")
         .await
-        .unwrap();
-    let app = routes::router(
+        .unwrap()
+}
+
+fn app(pool: SqlitePool) -> axum::Router {
+    routes::router(
         AppState { db: pool },
         std::path::Path::new("static-does-not-exist"),
-    );
+    )
+}
 
-    let response = app
+async fn json_body(response: axum::response::Response) -> serde_json::Value {
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    serde_json::from_slice(&body).unwrap()
+}
+
+#[tokio::test]
+async fn health_endpoint_is_available() {
+    let response = app(test_pool().await)
         .oneshot(
             Request::builder()
                 .uri("/api/health")
@@ -28,7 +40,181 @@ async fn health_endpoint_is_available() {
         .unwrap();
 
     assert_eq!(response.status(), 200);
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let json = json_body(response).await;
     assert_eq!(json["status"], "ok");
+}
+
+#[tokio::test]
+async fn products_endpoint_keeps_legacy_response_shape_and_filtering() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE products (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+            family TEXT NOT NULL, badge TEXT NOT NULL DEFAULT '', image TEXT NOT NULL,
+            short_notes TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+            story TEXT NOT NULL DEFAULT '', top_notes TEXT NOT NULL DEFAULT '',
+            heart_notes TEXT NOT NULL DEFAULT '', base_notes TEXT NOT NULL DEFAULT '',
+            longevity INTEGER NOT NULL DEFAULT 80, sillage INTEGER NOT NULL DEFAULT 70,
+            price_50 INTEGER NOT NULL, price_100 INTEGER NOT NULL, stock INTEGER NOT NULL,
+            featured INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO products
+         (id,name,category,family,image,short_notes,top_notes,heart_notes,base_notes,
+          price_50,price_100,stock,featured,created_at)
+         VALUES ('oud','العود','oud','شرقي','images/hero-oud.jpg','زعفران',
+                 'هيل','ورد','عنبر',780,1290,25,1,'2026-01-01')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/products?category=oud")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 200);
+    let json = json_body(response).await;
+    assert_eq!(json["products"][0]["id"], "oud");
+    assert_eq!(json["products"][0]["pyramid"]["top"], "هيل");
+    assert_eq!(json["products"][0]["prices"]["50"], 780);
+}
+
+#[tokio::test]
+async fn settings_endpoint_merges_saved_values_with_safe_defaults() {
+    let pool = test_pool().await;
+    sqlx::query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('hero_title', 'عنوان محفوظ')")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/settings")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 200);
+    let json = json_body(response).await;
+    assert_eq!(json["settings"]["hero_title"], "عنوان محفوظ");
+    assert_eq!(json["settings"]["shipping_fee"], "60");
+}
+
+#[tokio::test]
+async fn order_tracking_accepts_formatted_phone_and_returns_legacy_envelope() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY, customer_name TEXT NOT NULL, phone TEXT NOT NULL,
+            governorate TEXT NOT NULL, items_json TEXT NOT NULL, subtotal INTEGER NOT NULL,
+            discount_amount INTEGER NOT NULL DEFAULT 0, shipping_fee INTEGER NOT NULL,
+            total INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO orders VALUES
+         (41,'عميل','01012345678','الجيزة','[]',500,0,60,560,'new','2026-12-27T00:00:00+00:00')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/orders/track?id=%2341&phone=010%201234-5678")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 200);
+    let json = json_body(response).await;
+    assert_eq!(json["order"]["id"], 41);
+    assert_eq!(json["order"]["discountAmount"], 0);
+    assert_eq!(json["order"]["status"], "new");
+}
+
+#[tokio::test]
+async fn contact_and_newsletter_endpoints_store_valid_submissions() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE messages (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL,
+            email TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE newsletter (
+            id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/contact")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"name":"زائر","phone":"010 1234-5678","email":"","message":"رسالة تجريبية"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 201);
+
+    let response = app(pool.clone())
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/newsletter")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"email":"hello@example.com"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 201);
+
+    let messages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let subscribers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM newsletter")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(messages, 1);
+    assert_eq!(subscribers, 1);
 }

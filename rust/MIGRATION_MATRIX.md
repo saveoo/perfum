@@ -13,11 +13,11 @@ A route is not considered migrated merely because the Rust server starts.
 | GET | /api/products/{id}/reviews | Pending: public reviews and eligibility |
 | POST | /api/products/{id}/reviews | Pending: authenticated verified-purchase review |
 | GET | /api/settings | Implemented: legacy settings envelope and defaults |
-| GET | /api/orders/track | Pending: order ID + normalized Egyptian phone |
+| GET | /api/orders/track | Implemented: order ID + normalized Egyptian phone |
 | POST | /api/orders | Pending: transactional stock reservation, coupon usage, history, optional customer session |
 | POST | /api/coupons/validate | Pending: expiry and usage-limit validation |
-| POST | /api/contact | Pending |
-| POST | /api/newsletter | Pending |
+| POST | /api/contact | Implemented |
+| POST | /api/newsletter | Implemented |
 | POST | /api/analytics/event | Pending: privacy-preserving visitor token and retention policy |
 | GET | /api/auth/me | Pending: cookie/session compatibility |
 | POST | /api/auth/register | Pending: password-hash compatibility |
