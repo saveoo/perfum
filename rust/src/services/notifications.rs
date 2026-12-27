@@ -256,7 +256,7 @@ pub async fn run_outbox(pool: SqlitePool) {
 
 #[cfg(test)]
 mod tests {
-    use super::order_message;
+    use super::{order_message, OrderAlert};
     use serde_json::json;
 
     #[test]
