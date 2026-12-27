@@ -200,7 +200,9 @@ pub async fn update(
             if value < 0 || (key.starts_with("price") && value == 0) {
                 return Err(AppError::BadRequest("قيمة رقمية غير صالحة."));
             }
-            separated.push(format!("{column} = ")).push_bind_unseparated(value);
+            separated
+                .push(format!("{column} = "))
+                .push_bind_unseparated(value);
             count += 1;
         }
     }
@@ -222,14 +224,18 @@ pub async fn update(
             if key == "name" && value.is_empty() {
                 return Err(AppError::BadRequest("اسم العطر لا يمكن أن يكون فارغاً."));
             }
-            separated.push(format!("{column} = ")).push_bind_unseparated(value);
+            separated
+                .push(format!("{column} = "))
+                .push_bind_unseparated(value);
             count += 1;
         }
     }
     for (key, column) in [("featured", "featured"), ("archived", "archived")] {
         if input.get(key).is_some() {
             let value = i64::from(bool_value(&input, key)?);
-            separated.push(format!("{column} = ")).push_bind_unseparated(value);
+            separated
+                .push(format!("{column} = "))
+                .push_bind_unseparated(value);
             count += 1;
         }
     }
