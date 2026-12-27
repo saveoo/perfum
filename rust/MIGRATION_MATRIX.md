@@ -8,6 +8,8 @@ A route is not considered migrated merely because the Rust server starts.
 | Method | Legacy route | Rust status |
 |---|---|---|
 | GET | /api/products | Implemented |
+| GET | /product.html?id={id} | Implemented: dynamic SEO title, canonical, Open Graph, Twitter, Product JSON-LD; existing JS hydrates the page |
+| GET | /sitemap.xml | Implemented: live active catalog URLs |
 | GET | /api/products/{id} | Implemented |
 | GET | /api/products/{id}/reviews | Implemented: verified-purchase reviews |
 | POST | /api/products/{id}/reviews | Implemented: authenticated delivered-order eligibility |
@@ -18,6 +20,7 @@ A route is not considered migrated merely because the Rust server starts.
 | POST | /api/contact | Implemented |
 | POST | /api/newsletter | Implemented |
 | POST | /api/analytics/event | Implemented: pseudonymous visitor hash and 90-day raw retention |
+| Background | Analytics/session maintenance | Implemented: six-hour scheduler, transactional 90-day aggregation, 180-day auth-event retention, expired-session cleanup |
 | GET/POST | /api/auth/* | Implemented: legacy customer session compatibility |
 | GET | /api/account/orders | Implemented: customer-owned orders only |
 | GET | /api/account/security-events | Implemented: customer-owned security history |
@@ -53,3 +56,13 @@ Admin roles are checked server-side. Unknown roles receive no permissions. All p
 - Image upload is still pending. Do not enable the corresponding admin UI action until the Rust upload path validates image signatures, size, storage path, and static serving.
 - No production database was read or migrated. Compatibility must be tested against synthetic fixtures before any data migration or production cutover.
 - A SQLite file is present in the repository tree. Its contents were deliberately not fetched or inspected. Remove it from version control only through a separately reviewed data-handling change after confirming the canonical production database and backup strategy; never delete the live database as part of this source migration.
+
+
+## Recently added implementation details
+
+- Product HTML is now rendered by Axum from the active SQLite catalog record. It does not replace the existing product page UI or its JavaScript behavior.
+- The sitemap is generated from non-archived products; robots.txt remains served from the static asset directory.
+- A Tokio maintenance task runs every six hours. It removes expired customer/admin sessions and auth events older than 180 days. Analytics older than 90 days are aggregated transactionally into daily totals and removed only after those totals are written.
+- Analytics cleanup acquires SQLite's writer reservation before selecting expired events, preventing concurrent maintenance calls from double-counting the same events.
+- CI must confirm formatting, Clippy, tests, and release build before these changes are treated as verified.
+- Telegram delivery, staff mutations, image upload, and browser E2E remain cutover blockers.
