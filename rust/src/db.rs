@@ -52,6 +52,9 @@ pub async fn apply_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
     sqlx::raw_sql(include_str!("../migrations/0002_legacy_compat.sql"))
         .execute(&mut *tx)
         .await?;
+    sqlx::raw_sql(include_str!("../migrations/0003_notification_outbox.sql"))
+        .execute(&mut *tx)
+        .await?;
 
     // These are the additive column migrations performed by Python init_db().
     for (table, column, definition) in [
@@ -243,5 +246,13 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(idempotency_table_count, 1);
+
+        let outbox_table_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='order_notification_outbox'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(outbox_table_count, 1);
     }
 }
