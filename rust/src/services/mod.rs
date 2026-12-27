@@ -3,6 +3,7 @@ pub mod admin_communication;
 pub mod admin_coupons;
 pub mod admin_customers;
 pub mod admin_orders;
+pub mod admin_legacy;
 pub mod admin_products;
 pub mod analytics;
 pub mod auth;
