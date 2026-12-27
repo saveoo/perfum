@@ -152,3 +152,39 @@ pub async fn detail(
         }
     })))
 }
+
+
+fn csv_cell(value: &str) -> String {
+    let safe = if value.chars().next().is_some_and(|ch| matches!(ch, '=' | '+' | '-' | '@' | '\t' | '\r')) {
+        format!("'{value}")
+    } else { value.to_owned() };
+    format!("\"{}\"", safe.replace('"', "\"\""))
+}
+
+pub async fn export(
+    State(state): State<AppState>,
+    Extension(_actor): Extension<AdminActor>,
+) -> Result<axum::response::Response, AppError> {
+    use axum::{http::{HeaderValue, header}, response::IntoResponse};
+    let rows = sqlx::query(
+        "SELECT phone, MAX(customer_name) AS name, COUNT(*) AS orders_count,
+         SUM(CASE WHEN status != 'cancelled' THEN total ELSE 0 END) AS spent,
+         MAX(created_at) AS last_order FROM orders GROUP BY phone ORDER BY last_order DESC"
+    ).fetch_all(&state.db).await?;
+    let mut csv = String::from("phone,customer_name,orders_count,total_spent,last_order\r\n");
+    for row in rows {
+        let values = [
+            row.try_get::<String,_>("phone")?,
+            row.try_get::<String,_>("name")?,
+            row.try_get::<i64,_>("orders_count")?.to_string(),
+            row.try_get::<i64,_>("spent").unwrap_or(0).to_string(),
+            row.try_get::<String,_>("last_order")?,
+        ];
+        csv.push_str(&values.iter().map(|v| csv_cell(v)).collect::<Vec<_>>().join(","));
+        csv.push_str("\r\n");
+    }
+    let mut response = csv.into_response();
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/csv; charset=utf-8"));
+    response.headers_mut().insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment; filename=\"saja-customers.csv\""));
+    Ok(response)
+}

@@ -38,6 +38,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
         .route("/api/admin", any(admin::not_found))
         .route("/api/admin/me", get(admin::me))
         .route("/api/admin/orders", get(admin_orders::list))
+        .route("/api/admin/orders/export", get(admin_orders::export))
         .route("/api/admin/messages", get(admin_communication::messages))
         .route(
             "/api/admin/messages/{id}",
@@ -67,6 +68,7 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
                 .delete(admin_products::archive),
         )
         .route("/api/admin/customers", get(admin_customers::list))
+        .route("/api/admin/customers/export", get(admin_customers::export))
         .route("/api/admin/customers/{phone}", get(admin_customers::detail))
         .route(
             "/api/admin/orders/{id}",
