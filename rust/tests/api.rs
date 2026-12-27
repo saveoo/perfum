@@ -863,3 +863,99 @@ async fn coupon_management_is_protected_and_rejects_invalid_values() {
         .unwrap();
     assert_eq!(response.status(), 401);
 }
+
+
+#[tokio::test]
+async fn reports_aggregate_revenue_products_and_cairo_calendar_days() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE admin_sessions (
+            token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role)
+         VALUES('analyst-token','2026-01-01','2099-01-01','محلل','analyst')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY, total INTEGER NOT NULL, status TEXT NOT NULL,
+            created_at TEXT NOT NULL, items_json TEXT NOT NULL, governorate TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO orders(id,total,status,created_at,items_json,governorate) VALUES
+         (1,600,'delivered','2026-12-26T22:30:00+00:00',
+          '[{""id"":""oud"",""name"":""عود"",""qty"":2,""unitPrice"":300,""lineTotal"":600}]','الجيزة'),
+         (2,500,'cancelled','2026-12-26T23:00:00+00:00','[]','القاهرة')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/reports?from=2026-12-27&to=2026-12-27")
+                .header("authorization", "Bearer analyst-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let report = json_body(response).await;
+    assert_eq!(report["orders"], 2);
+    assert_eq!(report["cancelled"], 1);
+    assert_eq!(report["cancellationRate"], 50.0);
+    assert_eq!(report["revenue"], 600);
+    assert_eq!(report["averageOrderValue"], 600);
+    assert_eq!(report["daily"][0]["date"], "2026-12-27");
+    assert_eq!(report["daily"][0]["orders"], 2);
+    assert_eq!(report["topProducts"][0]["id"], "oud");
+    assert_eq!(report["topProducts"][0]["quantity"], 2);
+    assert_eq!(report["governorates"][0]["governorate"], "الجيزة");
+}
+
+#[tokio::test]
+async fn reports_reject_invalid_or_excessive_date_ranges() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE admin_sessions (
+            token TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+            actor_user_id INTEGER, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO admin_sessions(token,created_at,expires_at,actor_name,actor_role)
+         VALUES('analyst-token','2026-01-01','2099-01-01','محلل','analyst')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/admin/reports?from=2025-01-01&to=2026-12-27")
+                .header("authorization", "Bearer analyst-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 400);
+}
