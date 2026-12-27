@@ -44,7 +44,10 @@ pub fn router(state: AppState, static_dir: &Path) -> Router {
             axum::routing::patch(admin_communication::update_message)
                 .delete(admin_communication::delete_message),
         )
-        .route("/api/admin/newsletter", get(admin_communication::newsletter))
+        .route(
+            "/api/admin/newsletter",
+            get(admin_communication::newsletter),
+        )
         .route(
             "/api/admin/newsletter/export",
             get(admin_communication::export_newsletter),
