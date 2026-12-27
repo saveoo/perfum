@@ -1,7 +1,11 @@
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
+    http::StatusCode,
 };
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use rand::RngCore;
+use tokio::io::AsyncWriteExt;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sqlx::Row;
@@ -323,4 +327,147 @@ pub async fn staff(State(state): State<AppState>) -> Result<Json<Value>, AppErro
     .map(|(id, label)| serde_json::json!({"id":id,"label":label}))
     .collect::<Vec<_>>();
     Ok(Json(serde_json::json!({"staff":staff,"roles":roles})))
+}
+
+
+fn decode_image_data_url(data_url: &str) -> Result<(String, Vec<u8>), AppError> {
+    if data_url.len() > 7_500_000 {
+        return Err(AppError::BadRequest("حجم الصورة أكبر من المسموح."));
+    }
+    let (header, encoded) = data_url
+        .split_once(',')
+        .ok_or(AppError::BadRequest("بيانات الصورة غير صالحة."))?;
+    let declared = match header {
+        "data:image/jpeg;base64" | "data:image/jpg;base64" => "jpg",
+        "data:image/png;base64" => "png",
+        "data:image/webp;base64" => "webp",
+        _ => return Err(AppError::BadRequest("ارفع صورة بصيغة JPG أو PNG أو WebP فقط.")),
+    };
+    let bytes = STANDARD
+        .decode(encoded)
+        .map_err(|_| AppError::BadRequest("بيانات الصورة تالفة."))?;
+    if bytes.is_empty() || bytes.len() > 5 * 1024 * 1024 {
+        return Err(AppError::BadRequest("الحد الأقصى لحجم الصورة 5 ميجابايت."));
+    }
+    let actual = if bytes.starts_with(b"\xff\xd8\xff") {
+        "jpg"
+    } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "png"
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "webp"
+    } else {
+        return Err(AppError::BadRequest("محتوى الملف ليس صورة مدعومة."));
+    };
+    if actual != declared {
+        return Err(AppError::BadRequest("محتوى الملف لا يطابق صيغة الصورة المعلنة."));
+    }
+    Ok((actual.to_owned(), bytes))
+}
+
+/// Save a verified raster image under the public images directory. Filenames are
+/// generated server-side, paths are canonicalized to prevent symlink escapes, and
+/// the operation is audited. The request is limited to the legacy 5 MiB file cap.
+pub async fn upload_image(
+    State(_state): State<AppState>,
+    Extension(actor): Extension<AdminActor>,
+    Json(input): Json<Value>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    let data_url = input
+        .get("dataUrl")
+        .and_then(Value::as_str)
+        .ok_or(AppError::BadRequest("بيانات الصورة غير صالحة."))?;
+    let (extension, bytes) = decode_image_data_url(data_url)?;
+    let static_dir = std::env::var_os("SAJA_STATIC_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("../saja-perfumes"));
+    let static_root = tokio::fs::canonicalize(&static_dir)
+        .await
+        .map_err(|_| AppError::Internal("مجلد ملفات المتجر غير متاح."))?;
+    let images_dir = static_root.join("images");
+    tokio::fs::create_dir_all(&images_dir)
+        .await
+        .map_err(|_| AppError::Internal("تعذّر تجهيز مجلد الصور."))?;
+    let canonical_images = tokio::fs::canonicalize(&images_dir)
+        .await
+        .map_err(|_| AppError::Internal("مجلد الصور غير متاح."))?;
+    if !canonical_images.starts_with(&static_root) {
+        return Err(AppError::Internal("مسار تخزين الصور غير آمن."));
+    }
+
+    let mut saved_path = None;
+    for _ in 0..3 {
+        let mut random = [0_u8; 12];
+        rand::rngs::OsRng.fill_bytes(&mut random);
+        let filename = format!("prod-{}.{}", hex::encode(random), extension);
+        let path = canonical_images.join(&filename);
+        match tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .await
+        {
+            Ok(mut file) => {
+                if file.write_all(&bytes).await.is_err() || file.flush().await.is_err() {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(&path).await;
+                    return Err(AppError::Internal("تعذّر حفظ الصورة."));
+                }
+                saved_path = Some((path, filename));
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err(AppError::Internal("تعذّر حفظ الصورة.")),
+        }
+    }
+    let Some((path, filename)) = saved_path else {
+        return Err(AppError::Internal("تعذّر إنشاء اسم فريد للصورة."));
+    };
+
+    let now = crate::services::orders::utc_now();
+    let audit = sqlx::query(
+        "INSERT INTO admin_audit_log(actor_user_id,actor_name,actor_role,action,target,created_at)
+         VALUES(?,?,?,?,?,?)",
+    )
+    .bind(actor.user_id)
+    .bind(&actor.name)
+    .bind(&actor.role)
+    .bind("image_uploaded")
+    .bind(&filename)
+    .bind(now)
+    .execute(&_state.db)
+    .await;
+    if audit.is_err() {
+        let _ = tokio::fs::remove_file(path).await;
+        return Err(AppError::Internal("تعذّر تسجيل عملية رفع الصورة."));
+    }
+
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::json!({"path":format!("images/{filename}")})),
+    ))
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::decode_image_data_url;
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+    #[test]
+    fn accepts_matching_png_signature() {
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.extend_from_slice(b"synthetic-image");
+        let encoded = STANDARD.encode(bytes);
+        let (extension, decoded) =
+            decode_image_data_url(&format!("data:image/png;base64,{encoded}")).unwrap();
+        assert_eq!(extension, "png");
+        assert!(decoded.starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+
+    #[test]
+    fn rejects_mismatched_mime_and_unknown_file_signatures() {
+        let encoded = STANDARD.encode(b"not-an-image");
+        assert!(decode_image_data_url(&format!("data:image/png;base64,{encoded}")).is_err());
+        let png = STANDARD.encode(b"\x89PNG\r\n\x1a\nsynthetic");
+        assert!(decode_image_data_url(&format!("data:image/jpeg;base64,{png}")).is_err());
+    }
 }
