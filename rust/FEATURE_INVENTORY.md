@@ -49,9 +49,9 @@ The production schema may include additive columns and indexes beyond the declar
 
 ### Not yet migrated or not proven
 
-- Admin employee list/create/update: deliberately pending because creating employees, changing roles, activation, or passwords changes account access and requires explicit owner approval.
-- Admin image upload: pending secure Rust implementation (file signature, size, storage path, collision resistance, and static URL checks).
-- Telegram order notifications: legacy implementation exists; equivalent Rust delivery/retry/secret handling is not present. The Rust order path does not yet enqueue or deliver Telegram alerts.
+- Admin employee directory: owner-only read endpoint migrated with credential/TOTP secret redaction. Employee creation, role changes, activation, and password resets remain pending because they change account access and require explicit owner approval.
+- Admin image upload: migrated to Rust with 5 MiB limit, strict data-URL MIME validation, JPEG/PNG/WebP signature checks, server-generated collision-resistant filenames, canonicalized storage path checks, bounded request body, and audit logging.
+- Telegram order notifications: Rust sends an Arabic alert after the order transaction commits, using the legacy `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` environment variables. It retries transient failures in memory and avoids logging the bot token. Delivery is best-effort, not a durable outbox; a process restart can lose an in-flight alert.
 - Background maintenance: Rust now runs a six-hour Tokio maintenance task for 90-day analytics aggregation, 180-day auth-event retention, and expired customer/admin session cleanup. Analytics aggregation reserves the SQLite writer before reading and deletes source rows in the same transaction to prevent concurrent double counting; the maintenance behavior has unit coverage, pending CI confirmation.
 - Dynamic per-product SEO: Rust now serves `/product.html?id=...` from the active product record, preserving the existing static page and storefront JavaScript while rendering title, description, canonical, Open Graph, Twitter metadata, and Product JSON-LD. `/sitemap.xml` is generated from active database products; `robots.txt` remains a static asset. SEO unit tests are added and passed in GitHub Actions (format, Clippy, full test suite, and release build).
 - Customer password reset, profile editing, and saved-address management were not found as dedicated API handlers in the inspected Python server. They are not legacy endpoints to port, but remain unmet items if required in the new product scope.
@@ -69,3 +69,11 @@ The production schema may include additive columns and indexes beyond the declar
 ## Verification update
 
 The GitHub Actions Rust quality gate completed successfully on 2026-12-27: rustfmt verification, Clippy with warnings denied, all Rust tests, and release compilation. The successful run is linked from the migration branch Actions page. This is source/build verification only; it does not replace browser E2E, a Docker image build, Altare staging rehearsal, or production data compatibility testing.
+
+
+## Latest additions (2026-12-27)
+
+- The owner-only staff directory is read-only and never selects or returns password hashes or TOTP secrets. Account mutations remain gated.
+- Product image uploads now match the legacy JSON data-URL contract and return the same `images/...` path shape. Only recognized JPEG, PNG, and WebP signatures are accepted.
+- New orders trigger a best-effort Telegram alert after the database transaction commits. Delivery retries are bounded and in-memory; durable retry across process restarts is not yet implemented.
+- Cairo midnight cutoffs now use the timezone database so winter UTC+2 and summer UTC+3 are both handled correctly.
