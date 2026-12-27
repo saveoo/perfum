@@ -85,6 +85,14 @@ jobs:
             }
           }
           NODE
+      - name: Install SQLite CLI for backup verification
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sqlite3
+      - name: Verify SQLite backup and isolated restore
+        working-directory: .
+        run: bash rust/scripts/test-sqlite-backup.sh
       - name: Build production container
         working-directory: .
         run: docker build --file rust/Dockerfile --tag saja-perfumes-rust:ci .
