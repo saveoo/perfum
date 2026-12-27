@@ -375,7 +375,7 @@ pub async fn security_events(
     Ok(Json(SecurityEventsResponse { events }))
 }
 
-async pub async fn current_customer(
+pub async fn current_customer(
     pool: &SqlitePool,
     headers: &HeaderMap,
 ) -> Result<Option<Customer>, sqlx::Error> {
