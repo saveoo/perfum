@@ -1416,10 +1416,10 @@ async fn product_seo_route_renders_metadata_from_the_live_catalog_record() {
     assert!(html.contains("<title>العود — سَجَى</title>"));
     assert!(html.contains("https://perfum.go.altare.global/product.html?id=oud"));
     assert!(html.contains("زعفران نفحات دافئة"));
-    assert!(html.contains(r#"\"@type\":\"Product\""#));
-    assert!(html.contains(r#"\"lowPrice\":780"#));
-    assert!(html.contains(r#"\"highPrice\":1290"#));
-    assert!(html.contains(r#"\"availability\":\"https://schema.org/InStock\""#));
+    assert!(html.contains(r#""@type":"Product""#));
+    assert!(html.contains(r#""lowPrice":780"#));
+    assert!(html.contains(r#""highPrice":1290"#));
+    assert!(html.contains(r#""availability":"https://schema.org/InStock""#));
 }
 
 #[tokio::test]
