@@ -37,9 +37,19 @@ Admin roles are checked server-side. Unknown roles receive no permissions. All p
 
 ## Cutover gates
 
-- [ ] Complete admin business APIs (orders, customers, reports, catalog, coupons, messages, reviews, newsletter, staff, settings).
-- [ ] Add login throttling and contract tests for owner/staff/TOTP/role permissions.
+- [ ] Complete admin business APIs (staff management and secure image upload remain pending; orders, customers, reports, catalog, coupons, messages, reviews, newsletter, and settings have Rust routes).
+- [ ] Add exhaustive login-throttling and contract tests for owner/staff/TOTP/role permissions.
 - [ ] Test schema compatibility against synthetic legacy schema fixtures.
 - [ ] Verify backup and rehearse migration without production data.
 - [ ] Browser-test storefront, checkout, account, tracking and admin.
 - [ ] Explicit release approval before production cutover.
+
+
+## Scope and safety notes (2026-12-27)
+
+- The legacy static HTML/CSS/JavaScript remains the storefront and admin UI asset layer. Rust serves these files; this is not a Leptos/SSR migration.
+- Newly wired compatibility handlers cover order alerts, auth-event history, audit-log reads, review moderation, and allow-listed store-settings updates. Review deletion and settings writes are audited.
+- Staff account creation, role changes, activation, and password resets are intentionally not migrated in this pass because they alter employee identities and privileges; obtain explicit owner approval before implementing them.
+- Image upload is still pending. Do not enable the corresponding admin UI action until the Rust upload path validates image signatures, size, storage path, and static serving.
+- No production database was read or migrated. Compatibility must be tested against synthetic fixtures before any data migration or production cutover.
+- A SQLite file is present in the repository tree. Its contents were deliberately not fetched or inspected. Remove it from version control only through a separately reviewed data-handling change after confirming the canonical production database and backup strategy; never delete the live database as part of this source migration.
