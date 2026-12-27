@@ -241,9 +241,24 @@ pub async fn create(
         .bind(items_json).bind(subtotal).bind(&applied).bind(discount).bind(ship).bind(total).bind(&now).bind(user_id)
         .execute(&mut *tx).await?;
     let order_id = result.last_insert_rowid();
+    let notification_name = customer_name.to_owned();
+    let notification_phone = phone.clone();
+    let notification_governorate = governorate.to_owned();
+    let notification_items = normalized.clone();
     sqlx::query("INSERT INTO order_status_history(order_id,old_status,new_status,note,created_at) VALUES (?,'','new','تم إنشاء الطلب',?)")
         .bind(order_id).bind(now).execute(&mut *tx).await?;
     tx.commit().await?;
+    tokio::spawn(async move {
+        crate::services::notifications::notify_new_order(
+            order_id,
+            notification_name,
+            notification_phone,
+            notification_governorate,
+            total,
+            notification_items,
+        )
+        .await;
+    });
     Ok((
         axum::http::StatusCode::CREATED,
         Json(CreatedOrder {
