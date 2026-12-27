@@ -549,7 +549,7 @@ fn hash_customer_password(password: &str) -> String {
         &mut digest,
     );
     format!(
-        "pbkdf2_sha256\u0024{PASSWORD_ITERATIONS}\u0024{}\u0024{}",
+        "pbkdf2_sha256${PASSWORD_ITERATIONS}${}${}",
         URL_SAFE.encode(salt),
         URL_SAFE.encode(digest)
     )
