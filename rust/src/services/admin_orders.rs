@@ -157,9 +157,9 @@ pub async fn list(
     let (where_sql, params) = filters(&query)?;
     let page = query.page.unwrap_or(1).max(1);
     let page_size = query.limit.unwrap_or(25).clamp(1, 100);
+    let count_sql = format!("SELECT COUNT(*) FROM orders{where_sql}");
     let total: i64 = {
-        let mut q =
-            sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM orders{where_sql}"));
+        let mut q = sqlx::query_scalar::<_, i64>(&count_sql);
         for p in &params {
             q = q.bind(p);
         }
