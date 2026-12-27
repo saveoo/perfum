@@ -1,8 +1,8 @@
-use std::{collections::HashSet, env};
+use std::{collections::HashSet, env, net::SocketAddr};
 
 use axum::{
     Json,
-    extract::{Extension, State},
+    extract::{ConnectInfo, Extension, State},
     http::{HeaderMap, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -101,10 +101,17 @@ pub async fn guard(
 
 pub async fn login(
     State(state): State<AppState>,
+    peer: ConnectInfo<SocketAddr>,
     Json(input): Json<LoginInput>,
 ) -> Result<Json<LoginResponse>, AppError> {
     if input.password.is_empty() || input.password.len() > 200 {
         return Err(AppError::Unauthorized("بيانات الدخول غير صحيحة."));
+    }
+    let ip = peer.0.ip().to_string();
+    if admin_login_rate_limited(&state.db, &ip).await? {
+        return Err(AppError::TooManyRequests(
+            "محاولات دخول كثيرة. انتظر خمس دقائق ثم حاول مجدداً.",
+        ));
     }
     let actor = if input.username.trim().is_empty() {
         let configured = env::var("ADMIN_PASSWORD").unwrap_or_default();
@@ -112,6 +119,7 @@ pub async fn login(
             return Err(AppError::NotFound("تسجيل دخول الإدارة غير مهيأ على الخادم."));
         }
         if !constant_time_equal(input.password.as_bytes(), configured.as_bytes()) {
+            record_admin_login_failure(&state.db, &ip).await?;
             return Err(AppError::Unauthorized("كلمة المرور غير صحيحة."));
         }
         let row = sqlx::query("SELECT secret,enabled FROM admin_totp_settings WHERE id=1")
@@ -135,6 +143,7 @@ pub async fn login(
             "SELECT id,display_name,password_hash,role,totp_secret,totp_enabled              FROM admin_users WHERE username=? COLLATE NOCASE AND active=1",
         ).bind(username).fetch_optional(&state.db).await?;
         let Some(row) = row else {
+            record_admin_login_failure(&state.db, &ip).await?;
             return Err(AppError::Unauthorized("بيانات الدخول غير صحيحة."));
         };
         let hash: String = row.try_get("password_hash")?;
@@ -144,6 +153,7 @@ pub async fn login(
             || secret.is_empty()
             || !verify_totp(&secret, &input.otp)
         {
+            record_admin_login_failure(&state.db, &ip).await?;
             return Err(AppError::Unauthorized(
                 "بيانات الدخول أو رمز التحقق غير صحيح.",
             ));
@@ -261,6 +271,36 @@ pub async fn not_found() -> Response {
         Json(serde_json::json!({"error":"المسار الإداري غير موجود."})),
     )
         .into_response()
+}
+
+
+async fn admin_login_rate_limited(pool: &sqlx::SqlitePool, ip: &str) -> Result<bool, sqlx::Error> {
+    let cutoff = (Utc::now() - Duration::minutes(5))
+        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let failures: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM auth_events
+         WHERE event_type='admin_login_failed' AND ip_address=? AND created_at>=?",
+    )
+    .bind(ip)
+    .bind(cutoff)
+    .fetch_one(pool)
+    .await?;
+    Ok(failures >= 5)
+}
+
+async fn record_admin_login_failure(
+    pool: &sqlx::SqlitePool,
+    ip: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO auth_events(user_id,event_type,ip_address,user_agent,created_at)
+         VALUES(NULL,'admin_login_failed',?,'Rust admin login',?)",
+    )
+    .bind(ip.chars().take(64).collect::<String>())
+    .bind(now())
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 async fn audit(
