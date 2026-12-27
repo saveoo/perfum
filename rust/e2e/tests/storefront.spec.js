@@ -72,9 +72,31 @@ test("customer and administrator sessions work with synthetic credentials", asyn
   expect(me.ok()).toBeTruthy();
   expect((await me.json()).user.email).toBe(email);
 
+  const accountOrder = await page.request.post("/api/orders", {
+    data: {
+      idempotencyKey: `customer-account-order-${Date.now()}-0001`,
+      name: "عميل حساب اختبار",
+      phone: "01012345678",
+      governorate: "الجيزة",
+      address: "عنوان اختبار حساب العميل - شارع الاختبار",
+      items: [{ id: "test-oud", size: "50", qty: 1 }]
+    }
+  });
+  expect(accountOrder.status()).toBe(201);
+  const accountOrders = await page.request.get("/api/account/orders");
+  expect(accountOrders.ok()).toBeTruthy();
+  expect((await accountOrders.json()).orders.length).toBeGreaterThan(0);
+
   await page.request.post("/api/auth/logout");
   const loggedOut = await page.request.get("/api/auth/me");
   expect((await loggedOut.json()).user).toBeNull();
+
+  const customerLogin = await page.request.post("/api/auth/login", {
+    data: { email, password: "Synthetic-E2E-Password-2026" }
+  });
+  expect(customerLogin.ok()).toBeTruthy();
+  expect((await (await page.request.get("/api/auth/me")).json()).user.email).toBe(email);
+  await page.request.post("/api/auth/logout");
 
   await page.goto("/admin.html");
   await expect(page.locator("body")).toContainText(/تسجيل الدخول|لوحة التحكم/);
