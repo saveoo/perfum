@@ -500,7 +500,7 @@ mod tests {
 
 #[cfg(test)]
 mod seo_tests {
-    use super::{render_product_seo, ProductSeo};
+    use super::{ProductSeo, render_product_seo};
 
     #[test]
     fn product_seo_includes_escaped_metadata_and_structured_offer() {
