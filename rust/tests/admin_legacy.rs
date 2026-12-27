@@ -50,7 +50,12 @@ fn admin_request(method: Method, uri: &str, payload: Option<&str>) -> Request<Bo
         builder = builder.header("content-type", "application/json");
     }
     builder
-        .body(payload.map(str::to_owned).map(Body::from).unwrap_or_else(Body::empty))
+        .body(
+            payload
+                .map(str::to_owned)
+                .map(Body::from)
+                .unwrap_or_else(Body::empty),
+        )
         .unwrap()
 }
 
