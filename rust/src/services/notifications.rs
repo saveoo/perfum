@@ -23,7 +23,11 @@ fn order_message(
     ];
     for item in items {
         let product = item.get("name").and_then(Value::as_str).unwrap_or("منتج");
-        let size = item.get("size").and_then(Value::as_i64).unwrap_or_default();
+        let size = item
+            .get("size")
+            .and_then(Value::as_i64)
+            .or_else(|| item.get("size").and_then(Value::as_str).and_then(|value| value.parse().ok()))
+            .unwrap_or_default();
         let quantity = item.get("qty").and_then(Value::as_i64).unwrap_or_default();
         lines.push(format!("- {product} ({size} مل × {quantity})"));
     }
@@ -39,8 +43,8 @@ fn order_message(
 /// row are committed together; delivery is at-least-once because Telegram does
 /// not expose an idempotency key for sendMessage.
 pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default();
-    let chat_id = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default();
+    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default().trim().to_owned();
+    let chat_id = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default().trim().to_owned();
     if token.trim().is_empty() || chat_id.trim().is_empty() {
         return Ok(());
     }
