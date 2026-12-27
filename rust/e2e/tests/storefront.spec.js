@@ -146,6 +146,15 @@ test("customer and administrator sessions work with synthetic credentials", asyn
   await expect(page.locator("#overview-view")).toContainText("الطلبات");
   await page.locator('[data-tab="orders"]').click();
   await expect(page.locator("#tab-content")).toContainText("الطلبات");
+  for (const tab of [
+    "products", "customers", "reports", "analytics", "coupons", "reviews",
+    "messages", "newsletter", "auth-events", "staff", "audit-log", "settings"
+  ]) {
+    await page.locator(`[data-tab="${tab}"]`).click();
+    await expect(page.locator("#tab-content")).not.toContainText("جارٍ تحميل البيانات");
+    await expect(page.locator("#tab-content")).not.toContainText("تعذّر تحميل البيانات");
+    await expect(page.locator("#tab-content")).not.toBeEmpty();
+  }
 });
 
 
