@@ -498,7 +498,7 @@ mod tests {
         let (status, attempts, next_attempt, locked_at) = outbox_state(&pool).await;
         assert_eq!(status, "pending");
         assert_eq!(attempts, 1);
-        assert!(next_attempt > Utc::now().to_rfc3339());
+        assert!(next_attempt > chrono::Utc::now().to_rfc3339());
         assert!(locked_at.is_empty());
     }
 
