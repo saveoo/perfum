@@ -5,6 +5,7 @@ WORKDIR /build
 COPY rust/Cargo.toml rust/Cargo.lock rust/rust-toolchain.toml rust/
 COPY rust/src rust/src
 COPY rust/tests rust/tests
+COPY rust/migrations rust/migrations
 RUN cargo build --locked --release --manifest-path rust/Cargo.toml
 
 FROM debian:bookworm-slim
