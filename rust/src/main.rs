@@ -1,5 +1,5 @@
 use anyhow::Context;
-use saja_perfumes::{config, db, routes, services::analytics};
+use saja_perfumes::{config, db, routes, services::{analytics, notifications}};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -27,6 +27,11 @@ async fn main() -> anyhow::Result<()> {
                 tracing::error!(%error, "scheduled database maintenance failed");
             }
         }
+    });
+
+    let notification_pool = pool.clone();
+    tokio::spawn(async move {
+        notifications::run_outbox(notification_pool).await;
     });
 
     let state = routes::AppState { db: pool };
