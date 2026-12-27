@@ -42,9 +42,9 @@ pub struct LoginInput {
 
 #[derive(Debug, Serialize, Clone)]
 pub struct Customer {
-    id: i64,
-    name: String,
-    email: String,
+    pub id: i64,
+    pub name: String,
+    pub email: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -375,7 +375,7 @@ pub async fn security_events(
     Ok(Json(SecurityEventsResponse { events }))
 }
 
-async fn current_customer(
+async pub async fn current_customer(
     pool: &SqlitePool,
     headers: &HeaderMap,
 ) -> Result<Option<Customer>, sqlx::Error> {
