@@ -20,3 +20,12 @@ saja-perfumes/render.yaml
 saja-perfumes/Dockerfile
 saja-perfumes/CNAME
 saja-perfumes/.gitignore
+
+# Additional generated/runtime artifacts never belong in the Rust image.
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/venv/
+**/node_modules/
+**/*secret*
+**/*credential*
