@@ -93,6 +93,26 @@ jobs:
       - name: Verify SQLite backup and isolated restore
         working-directory: .
         run: bash rust/scripts/test-sqlite-backup.sh
+      - name: Install Playwright dependencies
+        working-directory: rust/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run Chromium browser E2E journeys
+        working-directory: rust/e2e
+        env:
+          CI: "true"
+        run: npm test
+      - name: Upload Playwright report and failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: saja-playwright-e2e
+          path: |
+            rust/e2e/playwright-report/
+            rust/e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Build production container
         working-directory: .
         run: docker build --file rust/Dockerfile --tag saja-perfumes-rust:ci .
