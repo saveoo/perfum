@@ -1,5 +1,5 @@
 use anyhow::Context;
-use saja_perfumes::{config, db, routes};
+use saja_perfumes::{config, db, routes, services::analytics};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -17,6 +17,17 @@ async fn main() -> anyhow::Result<()> {
     let pool = db::connect(&config.database_path)
         .await
         .context("could not connect to the configured Saja SQLite database")?;
+
+    let maintenance_pool = pool.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(6 * 60 * 60));
+        loop {
+            interval.tick().await;
+            if let Err(error) = analytics::run_maintenance(&maintenance_pool).await {
+                tracing::error!(%error, "scheduled database maintenance failed");
+            }
+        }
+    });
 
     let state = routes::AppState { db: pool };
     let app = routes::router(state, &config.static_dir);
