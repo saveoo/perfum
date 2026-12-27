@@ -533,7 +533,6 @@ fn now() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
-
 #[cfg(test)]
 mod permission_tests {
     use super::{allows, role_permissions};
@@ -562,7 +561,9 @@ mod permission_tests {
 
     #[test]
     fn only_owner_has_owner_only_permission() {
-        for role in ["manager", "orders", "catalog", "support", "analyst", "unknown"] {
+        for role in [
+            "manager", "orders", "catalog", "support", "analyst", "unknown",
+        ] {
             assert!(!allows(role, Some("owner.only")));
             assert!(!role_permissions(role).contains(&"owner.only"));
         }
