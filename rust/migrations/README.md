@@ -22,3 +22,8 @@ Run against a verified backup first, inspect the resulting schema, and rehearse 
 restoring the pre-migration backup. Do not deploy the new checkout handler until this migration
 has been applied successfully. The ledger must be retained while any order retry key may be
 replayed; do not truncate it as routine cleanup.
+
+
+## Legacy schema compatibility migration (0002)
+
+The Rust startup applies this migration after checking that the existing SQLite file contains the core storefront tables. The SQL file creates auxiliary tables only when absent. Rust then adds the legacy-compatible columns conditionally and runs the gift-message and order-history backfills inside the same transaction. Re-running startup is safe. The migration does not seed products/coupons or delete customer/order records.
