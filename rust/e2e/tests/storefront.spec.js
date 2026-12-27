@@ -218,7 +218,7 @@ test("administrator can operate every migrated non-employee module with syntheti
   expect(updateProduct.ok()).toBeTruthy();
   expect((await updateProduct.json()).product.stock).toBe(7);
 
-  const archiveProduct = await api("DELETE", "/api/admin/products/e2e-admin-product");
+  const archiveProduct = await api("DELETE", `/api/admin/products/${productId}`);
   expect(archiveProduct.ok()).toBeTruthy();
   const archivedProducts = await api("GET", "/api/admin/products?archived=1");
   expect(JSON.stringify(await archivedProducts.json())).toContain(productId);
@@ -237,7 +237,7 @@ test("administrator can operate every migrated non-employee module with syntheti
     percent: 15
   });
   expect(updateCoupon.ok()).toBeTruthy();
-  const deleteCoupon = await api("DELETE", "/api/admin/coupons/E2E20");
+  const deleteCoupon = await api("DELETE", `/api/admin/coupons/${couponCode}`);
   expect(deleteCoupon.ok()).toBeTruthy();
 
   const customers = await api("GET", "/api/admin/customers");
