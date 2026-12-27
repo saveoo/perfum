@@ -5,10 +5,10 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rand::RngCore;
-use tokio::io::AsyncWriteExt;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sqlx::Row;
+use tokio::io::AsyncWriteExt;
 
 use crate::{error::AppError, routes::AppState, services::admin::AdminActor};
 
@@ -329,7 +329,6 @@ pub async fn staff(State(state): State<AppState>) -> Result<Json<Value>, AppErro
     Ok(Json(serde_json::json!({"staff":staff,"roles":roles})))
 }
 
-
 fn decode_image_data_url(data_url: &str) -> Result<(String, Vec<u8>), AppError> {
     if data_url.len() > 7_500_000 {
         return Err(AppError::BadRequest("حجم الصورة أكبر من المسموح."));
@@ -341,7 +340,11 @@ fn decode_image_data_url(data_url: &str) -> Result<(String, Vec<u8>), AppError> 
         "data:image/jpeg;base64" | "data:image/jpg;base64" => "jpg",
         "data:image/png;base64" => "png",
         "data:image/webp;base64" => "webp",
-        _ => return Err(AppError::BadRequest("ارفع صورة بصيغة JPG أو PNG أو WebP فقط.")),
+        _ => {
+            return Err(AppError::BadRequest(
+                "ارفع صورة بصيغة JPG أو PNG أو WebP فقط.",
+            ));
+        }
     };
     let bytes = STANDARD
         .decode(encoded)
@@ -359,7 +362,9 @@ fn decode_image_data_url(data_url: &str) -> Result<(String, Vec<u8>), AppError> 
         return Err(AppError::BadRequest("محتوى الملف ليس صورة مدعومة."));
     };
     if actual != declared {
-        return Err(AppError::BadRequest("محتوى الملف لا يطابق صيغة الصورة المعلنة."));
+        return Err(AppError::BadRequest(
+            "محتوى الملف لا يطابق صيغة الصورة المعلنة.",
+        ));
     }
     Ok((actual.to_owned(), bytes))
 }
