@@ -112,7 +112,9 @@ pub async fn apply_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
         let Some(start) = notes.find(marker) else {
             continue;
         };
-        let prefix = notes[..start].trim_matches([' ', '|']).to_owned();
+        let prefix = notes[..start]
+            .trim_matches(|ch| ch == ' ' || ch == '|')
+            .to_owned();
         let mut gift = notes[start + marker.len()..].trim().to_owned();
         if gift == "بدون رسالة مكتوبة" {
             gift.clear();
