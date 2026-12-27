@@ -63,3 +63,6 @@ jobs:
         run: cargo test --all-features
       - name: Release build
         run: cargo build --release
+      - name: Build production container
+        working-directory: .
+        run: docker build --file rust/Dockerfile --tag saja-perfumes-rust:ci .
