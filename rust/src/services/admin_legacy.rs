@@ -277,3 +277,51 @@ pub async fn update_settings(
         serde_json::json!({"ok":true,"settings":Value::Object(settings)}),
     ))
 }
+
+
+/// Read-only employee directory. Password hashes and TOTP secrets are never selected
+/// or serialized; staff mutations remain a separate owner-approved migration.
+pub async fn staff(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
+    let rows = sqlx::query(
+        "SELECT id,username,display_name,role,totp_enabled,active,created_at
+         FROM admin_users ORDER BY id DESC",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    let staff = rows
+        .iter()
+        .map(|row| {
+            let role: String = row.try_get("role").unwrap_or_default();
+            let role_label = match role.as_str() {
+                "manager" => "مدير",
+                "orders" => "الطلبات",
+                "catalog" => "المنتجات",
+                "support" => "خدمة العملاء",
+                "analyst" => "التقارير",
+                "owner" => "مالك المتجر",
+                _ => role.as_str(),
+            };
+            serde_json::json!({
+                "id": row.try_get::<i64,_>("id").unwrap_or_default(),
+                "username": row.try_get::<String,_>("username").unwrap_or_default(),
+                "name": row.try_get::<String,_>("display_name").unwrap_or_default(),
+                "role": role,
+                "roleLabel": role_label,
+                "twoFactorEnabled": row.try_get::<i64,_>("totp_enabled").unwrap_or(0) != 0,
+                "active": row.try_get::<i64,_>("active").unwrap_or(0) != 0,
+                "createdAt": row.try_get::<String,_>("created_at").unwrap_or_default()
+            })
+        })
+        .collect::<Vec<_>>();
+    let roles = [
+        ("manager", "مدير"),
+        ("orders", "الطلبات"),
+        ("catalog", "المنتجات"),
+        ("support", "خدمة العملاء"),
+        ("analyst", "التقارير"),
+    ]
+    .into_iter()
+    .map(|(id, label)| serde_json::json!({"id":id,"label":label}))
+    .collect::<Vec<_>>();
+    Ok(Json(serde_json::json!({"staff":staff,"roles":roles})))
+}
