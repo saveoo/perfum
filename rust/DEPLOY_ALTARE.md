@@ -29,9 +29,10 @@ This document prepares a manual, reversible deployment. It does not deploy or sw
 ## Rollback
 
 - Keep the Python deployment configuration and previous release artifact unchanged until the Rust release is approved.
-- On rollback, restore the previous Python start command and matching application artifact; point it at the same database only after confirming no Rust schema or data changes were introduced.
-- Rust startup applies the versioned additive SQL migration `0001_order_idempotency.sql` after confirming the configured database file already exists. The migration is idempotent (`IF NOT EXISTS`) and creates only the replay ledger and index. Startup fails closed if it cannot be applied. Any future non-additive schema change still requires a separately tested backup/forward/rollback procedure.
-- Never delete or replace the persistent database during rollback.
+- Roll back the application binary/configuration only: stop Rust completely, then start the previous Python release against the same persistent database after rehearsing Python startup against a copy containing the additive `order_idempotency` table. Rust's current migration does not rewrite legacy tables, and retaining the same database preserves orders accepted during the Rust window.
+- Do not restore a pre-cutover database snapshot over a database that has accepted new orders unless those post-snapshot orders have first been reconciled; otherwise valid customer orders would be lost.
+- Rust startup applies the versioned additive SQL migration `0001_order_idempotency.sql` after confirming the configured database file already exists. The migration is idempotent (`IF NOT EXISTS`) and creates only the replay ledger and index. Startup fails closed if it cannot be applied. Any future non-additive schema change requires a separately tested forward/rollback procedure.
+- Never delete the idempotency ledger or replace the persistent database during rollback.
 
 
 ## Telegram notification behavior
