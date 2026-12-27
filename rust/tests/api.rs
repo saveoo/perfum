@@ -1490,3 +1490,57 @@ async fn rust_server_serves_all_primary_storefront_and_admin_pages() {
         assert!(!body.is_empty(), "static asset is empty: {page}");
     }
 }
+
+
+#[tokio::test]
+async fn dynamic_product_page_renders_database_metadata_and_structured_data() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE products (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL,
+            family TEXT NOT NULL, badge TEXT NOT NULL DEFAULT '', image TEXT NOT NULL,
+            short_notes TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+            story TEXT NOT NULL DEFAULT '', top_notes TEXT NOT NULL DEFAULT '',
+            heart_notes TEXT NOT NULL DEFAULT '', base_notes TEXT NOT NULL DEFAULT '',
+            longevity INTEGER NOT NULL DEFAULT 80, sillage INTEGER NOT NULL DEFAULT 70,
+            price_50 INTEGER NOT NULL, price_100 INTEGER NOT NULL, stock INTEGER NOT NULL,
+            featured INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+            archived INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO products
+         (id,name,category,family,image,short_notes,description,top_notes,heart_notes,base_notes,
+          price_50,price_100,stock,featured,created_at)
+         VALUES ('oud','العود','oud','شرقي','images/hero-oud.jpg','زعفران',
+                 'عطر شرقي فاخر','هيل','ورد','عنبر',780,1290,25,1,'2026-01-01')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let static_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../saja-perfumes");
+    let response = routes::router(AppState { db: pool }, &static_dir)
+        .oneshot(
+            Request::builder()
+                .uri("/product.html?id=oud")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 200);
+    let html = response.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8(html.to_vec()).unwrap();
+    assert!(html.contains("<title>العود — سَجَى</title>"));
+    assert!(html.contains("name=\\"description\\" content=\\"زعفران عطر شرقي فاخر\\""));
+    assert!(html.contains("rel=\\"canonical\\" href=\\"https://perfum.go.altare.global/product.html?id=oud\\""));
+    assert!(html.contains(r#"id="product-jsonld" type="application/ld+json""#));
+    assert!(html.contains(r#""lowPrice":780"#));
+    assert!(html.contains(r#""highPrice":1290"#));
+    assert!(html.contains("https://schema.org/InStock"));
+}
