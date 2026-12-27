@@ -12,7 +12,7 @@ Before adding migrations:
 
 ## Backup prerequisite
 
-Before applying any migration to a real legacy database, create a consistent SQLite Online Backup using `rust/scripts/sqlite-backup.sh` and store it outside the repository and application container. Verify its integrity and rehearse restoring it to a new isolated path. The script intentionally refuses to overwrite an existing restore destination. Automated backup/restore coverage uses synthetic SQLite data only; it is not evidence that a production backup has been made or that Altare's persistent storage is configured.
+Before applying any migration to a real legacy database, create a consistent SQLite Online Backup using `rust/scripts/sqlite-backup.sh` and store it outside the repository and application container. Verify its integrity and rehearse restoring it to a new isolated path. The script intentionally refuses to overwrite an existing restore destination. Automated backup/restore/retention coverage passed in GitHub Actions run 52066861046 using synthetic WAL-mode SQLite data only; it is not evidence that a production backup has been made or that Altare's persistent storage is configured.
 
 ## Order idempotency (0001)
 
@@ -29,3 +29,9 @@ The Rust startup applies this migration after checking that the existing SQLite 
 ## Durable notification outbox (0003)
 
 The Rust service creates the outbox table at startup. Each new order inserts its notification row in the same SQLite transaction as the order and idempotency response. The worker records attempts, schedules bounded exponential retries, recovers stale claims after process restart, and retains sent/failed status. Delivery is at-least-once because Telegram does not provide a sendMessage idempotency key.
+
+
+## Latest verification status
+
+The synthetic SQLite backup/restore/retention test passed in [CI run 52066861046](https://github.com/saveoo/perfum/actions/runs/52066861046). No live database or protected production-like copy was opened. Historical schema compatibility remains limited to the documented synthetic fixtures until a protected staging copy is authorized and tested.
+
