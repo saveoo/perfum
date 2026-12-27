@@ -89,4 +89,4 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | Request fingerprint | Implemented with SHA-256; key reuse with different payload is rejected |
 | Transactional ledger | Implemented in Rust; order, stock changes, status history, and replay response commit atomically |
 | SQLite schema migration | Added as `rust/migrations/0001_order_idempotency.sql`; manual application required |
-| Production rollout | Not performed; do not deploy this handler before applying and verifying the migration on a protected backup |
+| Production rollout | Not performed; startup applies it automatically; rehearse startup and checkout against a protected backup before cutover |
