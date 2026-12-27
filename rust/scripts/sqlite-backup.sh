@@ -69,7 +69,9 @@ case "$mode" in
     sqlite3 "$source" ".timeout 10000" ".backup '$temp'"
     integrity_check "$temp"
     chmod 600 "$temp"
-    mv "$temp" "$destination"
+    # Hard-link creation is atomic and fails if another process created the destination.
+    ln "$temp" "$destination"
+    rm -f "$temp"
     trap - EXIT
     printf 'Restored verified backup to new path: %s\n' "$destination"
     ;;
