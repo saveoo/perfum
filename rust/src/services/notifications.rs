@@ -1,8 +1,10 @@
 use std::time::Duration;
 
+use chrono::{SecondsFormat, Utc};
 use serde_json::Value;
+use sqlx::{Row, SqlitePool};
 
-/// Build the Arabic Telegram order alert without exposing any secret or personal
+/// Build the Arabic Telegram order alert without exposing secrets or personal
 /// data to application logs. The message is capped below Telegram's text limit.
 fn order_message(
     order_id: i64,
@@ -33,33 +35,151 @@ fn order_message(
     message
 }
 
-/// Best-effort background delivery with bounded retries. Order persistence never
-/// depends on Telegram availability; failures are logged without customer details.
-pub async fn notify_new_order(
-    order_id: i64,
-    name: String,
-    phone: String,
-    governorate: String,
-    total: i64,
-    items: Vec<Value>,
-) {
-    let token = std::env::var("TELEGRAM_BOT_TOKEN")
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
-    let chat_id = std::env::var("TELEGRAM_CHAT_ID")
-        .unwrap_or_default()
-        .trim()
-        .to_owned();
+/// Process at most one durable notification per call. The order and its outbox
+/// row are committed together; delivery is at-least-once because Telegram does
+/// not expose an idempotency key for sendMessage.
+pub async fn process_outbox(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    let token = std::env::var("TELEGRAM_BOT_TOKEN").unwrap_or_default();
+    let chat_id = std::env::var("TELEGRAM_CHAT_ID").unwrap_or_default();
     if token.trim().is_empty() || chat_id.trim().is_empty() {
-        return;
+        return Ok(());
     }
+
+    let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
+    let stale_before = (Utc::now() - chrono::Duration::minutes(5))
+        .to_rfc3339_opts(SecondsFormat::Secs, false);
+    let mut tx = pool.begin().await?;
+
+    // A worker that crashed after claiming a row leaves it recoverable after
+    // five minutes. A single active Rust writer is required for this SQLite DB.
+    let row = sqlx::query(
+        "SELECT id,order_id,attempts FROM order_notification_outbox
+         WHERE (status='pending' AND next_attempt_at<=?)
+            OR (status='processing' AND locked_at<=?)
+         ORDER BY id LIMIT 1",
+    )
+    .bind(&now)
+    .bind(&stale_before)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let Some(row) = row else {
+        tx.commit().await?;
+        return Ok(());
+    };
+    let outbox_id: i64 = row.try_get("id")?;
+    let order_id: i64 = row.try_get("order_id")?;
+    let attempts: i64 = row.try_get("attempts")? + 1;
+
+    sqlx::query(
+        "UPDATE order_notification_outbox
+         SET status='processing',attempts=?,locked_at=?,last_error=''
+         WHERE id=?",
+    )
+    .bind(attempts)
+    .bind(&now)
+    .bind(outbox_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let order = sqlx::query(
+        "SELECT customer_name,phone,governorate,total,items_json FROM orders WHERE id=?",
+    )
+    .bind(order_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let Some(order) = order else {
+        sqlx::query(
+            "UPDATE order_notification_outbox
+             SET status='failed',locked_at='',last_error='order_not_found'
+             WHERE id=?",
+        )
+        .bind(outbox_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Ok(());
+    };
+
+    let name: String = order.try_get("customer_name")?;
+    let phone: String = order.try_get("phone")?;
+    let governorate: String = order.try_get("governorate")?;
+    let total: i64 = order.try_get("total")?;
+    let items_json: String = order.try_get("items_json")?;
+    let items: Vec<Value> = serde_json::from_str(&items_json).unwrap_or_default();
+    tx.commit().await?;
+
+    let sent = send_order_alert(
+        &token,
+        &chat_id,
+        order_id,
+        &name,
+        &phone,
+        &governorate,
+        total,
+        &items,
+    )
+    .await;
+
+    let finished_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
+    if sent {
+        sqlx::query(
+            "UPDATE order_notification_outbox
+             SET status='sent',sent_at=?,locked_at='',last_error=''
+             WHERE id=?",
+        )
+        .bind(finished_at)
+        .bind(outbox_id)
+        .execute(pool)
+        .await?;
+    } else if attempts >= 8 {
+        sqlx::query(
+            "UPDATE order_notification_outbox
+             SET status='failed',locked_at='',last_error='telegram_delivery_failed'
+             WHERE id=?",
+        )
+        .bind(outbox_id)
+        .execute(pool)
+        .await?;
+        tracing::error!(order_id, attempts, "Telegram order notification exhausted retries");
+    } else {
+        let exponent = attempts.saturating_sub(1).min(8) as u32;
+        let backoff_seconds = (15_i64 * (1_i64 << exponent)).min(3600);
+        let next_attempt = (Utc::now() + chrono::Duration::seconds(backoff_seconds))
+            .to_rfc3339_opts(SecondsFormat::Secs, false);
+        sqlx::query(
+            "UPDATE order_notification_outbox
+             SET status='pending',next_attempt_at=?,locked_at='',
+                 last_error='telegram_delivery_failed'
+             WHERE id=?",
+        )
+        .bind(next_attempt)
+        .bind(outbox_id)
+        .execute(pool)
+        .await?;
+        tracing::warn!(order_id, attempts, backoff_seconds, "Telegram order notification scheduled for retry");
+    }
+
+    Ok(())
+}
+
+async fn send_order_alert(
+    token: &str,
+    chat_id: &str,
+    order_id: i64,
+    name: &str,
+    phone: &str,
+    governorate: &str,
+    total: i64,
+    items: &[Value],
+) -> bool {
     if token.len() > 256
         || chat_id.len() > 128
         || token.chars().any(|ch| matches!(ch, '/' | '?' | '#'))
     {
         tracing::error!("Telegram notification configuration is invalid");
-        return;
+        return false;
     }
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
@@ -68,10 +188,10 @@ pub async fn notify_new_order(
         Ok(client) => client,
         Err(error) => {
             tracing::error!(%error, "could not initialize Telegram HTTP client");
-            return;
+            return false;
         }
     };
-    let message = order_message(order_id, &name, &phone, &governorate, total, &items);
+    let message = order_message(order_id, name, phone, governorate, total, items);
     let endpoint = format!("https://api.telegram.org/bot{token}/sendMessage");
     for attempt in 0..3 {
         let response = client
@@ -80,19 +200,35 @@ pub async fn notify_new_order(
             .send()
             .await;
         match response {
-            Ok(response) if response.status().is_success() => return,
+            Ok(response) if response.status().is_success() => {
+                match response.json::<Value>().await {
+                    Ok(payload) if payload.get("ok").and_then(Value::as_bool) == Some(true) => {
+                        return true;
+                    }
+                    _ => tracing::warn!(attempt = attempt + 1, "Telegram API did not confirm order alert"),
+                }
+            }
             Ok(response) => {
                 tracing::warn!(status = %response.status(), attempt = attempt + 1, "Telegram order alert was rejected");
             }
             Err(_) => {
-                tracing::warn!(
-                    attempt = attempt + 1,
-                    "Telegram order alert delivery failed"
-                );
+                tracing::warn!(attempt = attempt + 1, "Telegram order alert delivery failed");
             }
         }
         if attempt < 2 {
             tokio::time::sleep(Duration::from_secs(1 + 2 * attempt)).await;
+        }
+    }
+    false
+}
+
+/// Poll the durable queue. The database row survives process restarts.
+pub async fn run_outbox(pool: SqlitePool) {
+    let mut interval = tokio::time::interval(Duration::from_secs(15));
+    loop {
+        interval.tick().await;
+        if let Err(error) = process_outbox(&pool).await {
+            tracing::error!(%error, "order notification outbox worker failed");
         }
     }
 }
