@@ -77,3 +77,12 @@ Rust now also serves the legacy admin order-alert, authentication-event, audit-l
 - Tokio runs database maintenance every six hours: aggregate/delete analytics older than 90 days transactionally, remove expired customer/admin sessions, and retain auth events for 180 days.
 - Analytics aggregation obtains the SQLite writer reservation before selecting rows, then writes daily totals and deletes raw events in one transaction to avoid concurrent duplicate aggregation.
 - Telegram order notifications, staff-account mutations, secure image upload, browser E2E, and deployment rehearsal remain outstanding. Do not cut over production.
+
+
+## Admin, notifications, and image storage update (2026-12-27)
+
+- Owner-only read access to the employee directory is migrated; password hashes and TOTP secrets are never returned. Employee account mutations remain gated.
+- The legacy product-image data URL upload contract is now implemented in Rust with a 5 MiB file cap, signature verification, safe canonical storage, collision-resistant names, and audit records.
+- New orders trigger an asynchronous Telegram alert after commit. Configure `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`; delivery is best-effort with bounded in-memory retries, not a durable outbox.
+- Cairo date cutoffs use the Africa/Cairo timezone database, including winter and summer offsets.
+- CI includes Rust formatting, Clippy, tests, release compilation, and Docker image build. A smoke check verifies that the runtime image excludes the Python server and SQLite database file.
