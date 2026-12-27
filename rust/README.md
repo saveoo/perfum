@@ -15,10 +15,12 @@ Axum يتصل بقاعدة SQLite الحالية للقراءة، ويقدّم �
 - [x] استقبال رسائل التواصل واشتراكات النشرة البريدية.
 - [x] تسجيل العملاء ودخولهم وخروجهم وجلساتهم وسجل أمان الحساب بصيغة كلمة المرور القديمة.
 - [x] اختبارات API وكتالوج بقاعدة SQLite مؤقتة اصطناعية.
-- [ ] تحويل بقية واجهات API ومجالات لوحة التحكم.
-- [ ] نقل المصادقة والجلسات وTOTP والصلاحيات إلى Rust مع اختبارات توافق.
+- [x] نقل واجهات API الأساسية والمتجر والطلبات ولوحة التحكم التي لا تتطلب تغيير حسابات الموظفين.
+- [x] SEO ديناميكي لصفحات المنتجات وخريطة موقع من قاعدة البيانات.
+- [x] صيانة دورية للتحليلات والجلسات وسجلات المصادقة.
+- [x] مصادقة العملاء والإدارة والجلسات وTOTP والصلاحيات الأساسية في Rust؛ تبقى اختبارات التوافق الشاملة مطلوبة.
 - [ ] ترحيلات SQLite متوافقة ومختبرة على نسخ اصطناعية.
-- [ ] واجهة Leptos تدريجياً مع مطابقة نظام التصميم الحالي.
+- [ ] واجهة Leptos/SSR اختيارية؛ الواجهة الحالية ما زالت HTML/CSS/JavaScript ثابتة يخدمها Axum، وهذا لا يتطلب Python وقت تشغيل Rust.
 - [ ] اختبارات تكامل وواجهة ومتصفح قبل تحويل الإنتاج.
 
 ## المتطلبات
@@ -66,3 +68,12 @@ Axum يتصل بقاعدة SQLite الحالية للقراءة، ويقدّم �
 ## Admin compatibility update (2026-12-27)
 
 Rust now also serves the legacy admin order-alert, authentication-event, audit-log, review moderation, and store-settings endpoints. Review deletions and settings updates create audit records. Staff-account mutations and image upload remain explicitly pending; the existing admin UI must not treat those actions as migrated. The static HTML/CSS/JavaScript interface is still served as assets by Axum, so the frontend has not been rewritten in Leptos and does not require Python at runtime when the Rust server is used. This is a transitional state, not a production cutover approval.
+
+
+## SEO and background maintenance update (2026-12-27)
+
+- `GET /product.html?id=...` now renders the existing product HTML with product-specific title, meta description, canonical URL, Open Graph/Twitter tags, and schema.org Product JSON-LD from the active database record.
+- `GET /sitemap.xml` now emits the public static pages plus all non-archived product URLs from SQLite. `robots.txt` remains a static file.
+- Tokio runs database maintenance every six hours: aggregate/delete analytics older than 90 days transactionally, remove expired customer/admin sessions, and retain auth events for 180 days.
+- Analytics aggregation obtains the SQLite writer reservation before selecting rows, then writes daily totals and deletes raw events in one transaction to avoid concurrent duplicate aggregation.
+- Telegram order notifications, staff-account mutations, secure image upload, browser E2E, and deployment rehearsal remain outstanding. Do not cut over production.
