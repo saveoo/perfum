@@ -91,6 +91,11 @@ pub async fn apply_migrations(pool: &SqlitePool) -> anyhow::Result<()> {
         ensure_column(&mut tx, table, column, definition).await?;
     }
 
+    // Backfill a unique review reservation after legacy review columns are present.
+    sqlx::raw_sql(include_str!("../migrations/0004_review_submissions.sql"))
+        .execute(&mut *tx)
+        .await?;
+
     // Reproduce the legacy, loss-preserving extraction of gift-card text.
     let legacy_gifts = sqlx::query(
         "SELECT id,notes FROM orders
@@ -222,6 +227,22 @@ mod tests {
         .unwrap();
 
         apply_migrations(&pool).await.unwrap();
+
+        sqlx::query(
+            "INSERT INTO users(name,email,password_hash,created_at)
+             VALUES('Review owner','review-owner@example.test','synthetic-hash','2026-12-28T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO reviews(product_id,author,rating,comment,created_at,user_id,order_id)
+             VALUES('test-product','Review owner',5,'Legacy review','2026-12-28T00:00:00Z',1,NULL)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
         apply_migrations(&pool).await.unwrap();
 
         let order = sqlx::query("SELECT notes,gift_message,is_gift FROM orders WHERE id=41")
@@ -238,6 +259,26 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(history_count, 1);
+
+        let preserved_reviews: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM reviews WHERE user_id=1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(preserved_reviews, 1);
+        let review_reservations: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM review_submissions WHERE user_id=1 AND product_id='test-product'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(review_reservations, 1);
+        let duplicate_reservation = sqlx::query(
+            "INSERT INTO review_submissions(user_id,product_id,review_id,created_at)
+             VALUES(1,'test-product',1,'2026-12-28T00:00:00Z')",
+        )
+        .execute(&pool)
+        .await;
+        assert!(duplicate_reservation.is_err());
 
         let idempotency_table_count: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='order_idempotency'",
