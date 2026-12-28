@@ -33,7 +33,7 @@ The legacy handler names include `handle_list_products`, `handle_get_product`, `
 
 ## Database entities found in Python schema declarations
 
-`products`, `users`, `customer_sessions`, `auth_events`, `orders`, `coupons`, `reviews`, `messages`, `newsletter`, `admin_sessions`, `admin_users`, `admin_audit_log`, `analytics_events`, `analytics_daily`, `analytics_meta`, `admin_totp_settings`, `settings`, `order_status_history`, and `order_internal_notes`.
+`products`, `users`, `customer_sessions`, `auth_events`, `orders`, `coupons`, `reviews`, `review_submissions`, `messages`, `newsletter`, `admin_sessions`, `admin_users`, `admin_audit_log`, `analytics_events`, `analytics_daily`, `analytics_meta`, `admin_totp_settings`, `settings`, `order_status_history`, and `order_internal_notes`.
 
 The production schema may include additive columns and indexes beyond the declarations in this source snapshot. Reconstruct and test the complete schema using synthetic fixtures; do not infer it from or open the committed database file.
 
@@ -44,7 +44,7 @@ The production schema may include additive columns and indexes beyond the declar
 - Public products/list/detail, reviews, settings, order tracking, transactional order creation, coupon validation, contact, newsletter, and analytics events.
 - Customer registration/login/logout/current session, customer-owned order listing, and customer-owned security-event history.
 - Admin login/logout/current actor, owner TOTP setup/verification, dashboard summary, orders/list/detail/status/notes/export, customers/list/detail/export, reports, analytics, products CRUD/archive, coupons CRUD, messages, newsletter, order alerts, auth-event history, audit-log reads, review listing/deletion, and allow-listed settings updates.
-- Admin review deletion and settings changes are written with audit records.
+- Admin review deletion and settings changes are written with audit records. Review deletion cascades the customer/product reservation.
 - The Rust admin login now accepts the legacy `SAJA_ADMIN_PASS` environment variable as a fallback to `ADMIN_PASSWORD`.
 
 ### Not yet migrated or not proven
@@ -137,7 +137,8 @@ This section supersedes older verification summaries above. Branch head when rec
 - **Staging verified:** No. No Altare service, live traffic, production database, real Telegram token or production backup was accessed.
 - **Pending approval:** all employee/account mutations, role changes, activation/deactivation, password resets and TOTP changes. Rust exposes staff listing only; no employee mutation was performed.
 - **Not implemented:** Rust `POST /api/admin/staff` and `PATCH /api/admin/staff/{id}` routes are intentionally absent pending owner approval.
-- **Implemented but not fully tested:** order/customer/newsletter exports, message/newsletter/review mutations, admin settings writes and TOTP setup/verification.
+- **Browser verified:** order/customer/newsletter CSV exports; message status update/deletion; newsletter subscription validation, duplicate handling, export and deletion; verified-purchase review eligibility, creation, duplicate rejection and moderation deletion; public contact intake and analytics event acceptance.
+- **Implemented but not fully tested:** admin settings writes and TOTP setup/verification. Employee mutations remain withheld pending explicit owner approval.
 - **Blocked:** proving every historical SQLite schema shape and rehearsing production rollback requires an authorized protected staging copy.
 
 ### Status meanings
@@ -186,3 +187,10 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 - The reservation references its review with `ON DELETE CASCADE`, so deleting a moderated review releases the reservation.
 - Browser E2E now covers delivered-order eligibility, successful verified-purchase review, duplicate rejection, and moderation deletion. CI is required before calling this coverage verified.
 
+
+
+## Expanded browser verification — 2026-12-28
+
+[GitHub Actions run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) completed successfully at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. All seven Playwright desktop/mobile journeys passed, including contact, newsletter, analytics, verified-purchase reviews, duplicate-review protection, moderation deletion, admin CSV exports and customer detail. Rust format, Clippy, unit/integration tests, release build, synthetic SQLite backup/restore, Docker build, Python/database image exclusion, and persistent-volume restart/persistence also passed. [Playwright report artifact](https://github.com/saveoo/perfum/actions/runs/52264912736/artifacts/18038465036).
+
+No Altare service, protected production-like database, real Telegram credential, production traffic or live deployment was used. Staging and cutover remain unverified.
