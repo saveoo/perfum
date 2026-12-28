@@ -545,6 +545,8 @@ test("public contact, newsletter, analytics and verified-purchase reviews work e
 
   const deleteReview = await adminApi("DELETE", `/api/admin/reviews/${createdReview.id}`);
   expect(deleteReview.ok()).toBeTruthy();
+  const eligibilityAfterModeration = await page.request.get("/api/products/test-oud/reviews");
+  expect((await eligibilityAfterModeration.json()).canReview).toBeTruthy();
   const deleteMessage = await adminApi("DELETE", `/api/admin/messages/${createdMessage.id}`);
   expect(deleteMessage.ok()).toBeTruthy();
   const deleteSubscriber = await adminApi(
