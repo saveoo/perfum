@@ -61,3 +61,8 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 
 The Rust service applies `0004_review_submissions.sql` after ensuring legacy review columns exist. It creates a separate reservation ledger with a unique customer/product key and a foreign key to the selected review. Existing review rows are never deleted or rewritten; if historical duplicates exist, the earliest review receives the reservation while all prior records remain intact. Deleting a moderated review cascades its reservation so the customer may submit a replacement. Synthetic migration tests cover preservation of historical duplicate rows and rejection of a second reservation.
 
+
+
+## Review reservation verification — 2026-12-28
+
+The full migration and application quality gate passed in [CI run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. Rust migration tests preserved two historical reviews for the same synthetic customer/product while backfilling only one reservation, and confirmed that a second reservation is rejected. The Playwright journey verified a delivered-order customer can review, a second review is rejected with conflict, and admin moderation deletion releases the reservation. All data was synthetic. No protected production database or Altare staging service was accessed.
