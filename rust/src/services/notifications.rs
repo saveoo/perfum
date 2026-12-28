@@ -275,14 +275,26 @@ async fn send_order_alert(
 }
 
 /// Poll the durable queue. The database row survives process restarts.
-pub async fn run_outbox(pool: SqlitePool) {
+pub async fn run_outbox(pool: SqlitePool, mut shutdown: tokio::sync::watch::Receiver<bool>) {
     let mut interval = tokio::time::interval(Duration::from_secs(15));
     loop {
-        interval.tick().await;
-        if let Err(error) = process_outbox(&pool).await {
-            tracing::error!(%error, "order notification outbox worker failed");
+        if *shutdown.borrow() {
+            break;
+        }
+        tokio::select! {
+            _ = interval.tick() => {
+                if let Err(error) = process_outbox(&pool).await {
+                    tracing::error!(%error, "order notification outbox worker failed");
+                }
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    break;
+                }
+            }
         }
     }
+    tracing::info!("Telegram notification outbox worker stopped");
 }
 
 #[cfg(test)]
@@ -323,10 +335,19 @@ mod tests {
         assert!(message.chars().count() <= 3900);
     }
 
-    use super::process_outbox_with_endpoint;
+    use super::{process_outbox_with_endpoint, run_outbox};
     use axum::{Json, Router, extract::State, http::StatusCode, routing::post};
     use serde_json::Value;
     use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
+    #[tokio::test]
+    async fn outbox_worker_exits_when_shutdown_is_already_requested() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect_lazy("sqlite::memory:")
+            .unwrap();
+        let (_sender, receiver) = tokio::sync::watch::channel(true);
+        run_outbox(pool, receiver).await;
+    }
+
     use std::{
         collections::VecDeque,
         sync::{

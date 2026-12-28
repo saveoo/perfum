@@ -25,20 +25,32 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("could not connect to the configured Saja SQLite database")?;
 
+    let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
+
     let maintenance_pool = pool.clone();
-    tokio::spawn(async move {
+    let mut maintenance_shutdown = shutdown_rx.clone();
+    let mut maintenance_worker = tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(6 * 60 * 60));
         loop {
-            interval.tick().await;
-            if let Err(error) = analytics::run_maintenance(&maintenance_pool).await {
-                tracing::error!(%error, "scheduled database maintenance failed");
+            tokio::select! {
+                _ = interval.tick() => {
+                    if let Err(error) = analytics::run_maintenance(&maintenance_pool).await {
+                        tracing::error!(%error, "scheduled database maintenance failed");
+                    }
+                }
+                changed = maintenance_shutdown.changed() => {
+                    if changed.is_err() || *maintenance_shutdown.borrow() {
+                        break;
+                    }
+                }
             }
         }
+        tracing::info!("analytics maintenance worker stopped");
     });
 
     let notification_pool = pool.clone();
-    tokio::spawn(async move {
-        notifications::run_outbox(notification_pool).await;
+    let mut notification_worker = tokio::spawn(async move {
+        notifications::run_outbox(notification_pool, shutdown_rx).await;
     });
 
     let state = routes::AppState { db: pool };
@@ -62,6 +74,21 @@ async fn main() -> anyhow::Result<()> {
     .with_graceful_shutdown(shutdown_signal())
     .await
     .context("HTTP server stopped unexpectedly")?;
+
+    let _ = shutdown_tx.send(true);
+    for (worker_name, worker) in [
+        ("analytics-maintenance", &mut maintenance_worker),
+        ("telegram-outbox", &mut notification_worker),
+    ] {
+        match tokio::time::timeout(std::time::Duration::from_secs(15), worker).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => tracing::error!(worker = worker_name, %error, "background worker stopped with an error"),
+            Err(_) => {
+                tracing::warn!(worker = worker_name, "background worker did not stop before the 15-second shutdown deadline");
+                worker.abort();
+            }
+        }
+    }
 
     Ok(())
 }
