@@ -40,9 +40,9 @@ Restore refuses to overwrite an existing destination. Rehearse with synthetic da
 ## Rollback
 
 - Keep the Python deployment configuration and previous release artifact unchanged until the Rust release is approved.
-- Roll back the application binary/configuration only: stop Rust completely, then start the previous Python release against the same persistent database after rehearsing Python startup against a copy that has received all three additive Rust migrations and compatibility backfills. Rust's current migration does not rewrite legacy tables, and retaining the same database preserves orders accepted during the Rust window.
+- Roll back the application binary/configuration only: stop Rust completely, then start the previous Python release against the same persistent database after rehearsing Python startup against a copy that has received all four additive Rust migrations and compatibility backfills. Rust's current migration does not rewrite legacy tables, and retaining the same database preserves orders accepted during the Rust window.
 - Do not restore a pre-cutover database snapshot over a database that has accepted new orders unless those post-snapshot orders have first been reconciled; otherwise valid customer orders would be lost.
-- Rust startup verifies the legacy core tables, then applies versioned additive migrations `0001_order_idempotency.sql` and `0002_legacy_compat.sql`, plus the `0003_notification_outbox.sql` delivery queue. It adds missing compatibility columns, auxiliary tables and indexes, extracts legacy gift-message text without discarding it, and backfills missing order-status history. It does not seed products, delete customer/order rows, or create a new empty store. Startup fails closed if required core tables are missing or a migration fails. Any future non-additive schema change requires a separately tested forward/rollback procedure.
+- Rust startup verifies the legacy core tables, then applies versioned additive migrations `0001_order_idempotency.sql` and `0002_legacy_compat.sql`, plus the `0003_notification_outbox.sql` delivery queue and `0004_review_submissions.sql` review reservation ledger. It adds missing compatibility columns, auxiliary tables and indexes, extracts legacy gift-message text without discarding it, and backfills missing order-status history. It does not seed products, delete customer/order rows, or create a new empty store. Startup fails closed if required core tables are missing or a migration fails. Any future non-additive schema change requires a separately tested forward/rollback procedure.
 - Never delete the idempotency ledger or replace the persistent database during rollback.
 
 
@@ -53,7 +53,7 @@ Order creation writes a Telegram notification job to SQLite in the same transact
 
 ## Additive startup migration for idempotent checkout
 
-The Rust service applies `rust/migrations/0001_order_idempotency.sql`, `rust/migrations/0002_legacy_compat.sql`, and `rust/migrations/0003_notification_outbox.sql` automatically at startup, but this does not replace a backup-first rollout. Before a first deployment, take a consistent protected backup, start the candidate binary against a copy, verify the new table and unique key, and run a synthetic checkout. Only then schedule the cutover. Keep the pre-migration backup and the Python rollback service until Rust checkout and order tracking have passed staging tests.
+The Rust service applies `rust/migrations/0001_order_idempotency.sql`, `rust/migrations/0002_legacy_compat.sql`, and `rust/migrations/0003_notification_outbox.sql` plus `rust/migrations/0004_review_submissions.sql` automatically at startup after legacy review columns are ensured, but this does not replace a backup-first rollout. Before a first deployment, take a consistent protected backup, start the candidate binary against a copy, verify the new table and unique key, and run a synthetic checkout. Only then schedule the cutover. Keep the pre-migration backup and the Python rollback service until Rust checkout and order tracking have passed staging tests.
 
 Example with the SQLite CLI (run from repository root; replace the path with the protected
 staging copy, never a guessed production path):
@@ -62,11 +62,12 @@ staging copy, never a guessed production path):
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0001_order_idempotency.sql
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0002_legacy_compat.sql
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0003_notification_outbox.sql
+sqlite3 /protected/staging-copy/saja.db < rust/migrations/0004_review_submissions.sql
 sqlite3 /protected/staging-copy/saja.db \
   "SELECT name FROM sqlite_master WHERE type='table' AND name='order_idempotency';"
 ```
 
-These migrations create additive tables/indexes and add missing columns. The gift-message compatibility step only moves the legacy gift-card suffix into its dedicated column while preserving the remaining notes; the order-history step adds a first history event only where none exists. They do not delete customer or order rows. Do not deploy the idempotent checkout handler until startup migration has been rehearsed successfully against a protected copy of the actual database.
+These migrations create additive tables/indexes and add missing columns. The gift-message compatibility step only moves the legacy gift-card suffix into its dedicated column while preserving the remaining notes; the order-history step adds a first history event only where none exists; the review-submission step preserves all legacy reviews and backfills a unique customer/product reservation without deleting duplicate historical rows. They do not delete customer or order rows. Do not deploy the idempotent checkout handler until startup migration has been rehearsed successfully against a protected copy of the actual database.
 
 
 ## Latest CI evidence (not staging approval)
