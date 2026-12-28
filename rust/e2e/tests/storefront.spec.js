@@ -74,7 +74,7 @@ test("storefront and checkout use the synthetic Rust backend", async ({ page }) 
 
   const catalog = await page.request.get("/api/products/test-oud");
   expect(catalog.ok()).toBeTruthy();
-  expect((await catalog.json()).product.stock).toBe(4);
+  expect((await catalog.json()).product.stock).toBe(49);
 
   const tracked = await page.request.get(
     `/api/orders/track?id=${firstBody.orderId}&phone=01012345678`
