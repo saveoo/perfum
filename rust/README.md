@@ -173,3 +173,8 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 - Docker production build, runtime image exclusion checks and synthetic persistent-volume container smoke test passed, including container restart and persisted stock.
 - HTTP request-ID middleware is now enabled. Each request receives a generated 128-bit hex `X-Request-ID` response header; caller-supplied IDs are replaced. The tracing span records method and request ID only (not URL/query/body), and the subscriber emits structured JSON logs.
 - No Altare service, production database, production traffic, real Telegram token or live deployment was accessed. Staging remains unverified.
+
+
+## Verified-purchase review migration — 2026-12-28
+
+Rust startup applies `0004_review_submissions.sql` after ensuring legacy review columns. The additive reservation ledger enforces one active review per customer/product while preserving every existing review row, including historical duplicates. Review creation and reservation are transactional; deleting a moderated review releases its reservation. The expanded Playwright suite exercises verified-purchase eligibility, duplicate rejection, contact, newsletter, analytics and moderation behavior. The first expanded run exposed these gaps and the synthetic fixture stock-sharing issue; the fixes are in the current branch and remain subject to the latest CI result.
