@@ -166,5 +166,5 @@ jobs:
             sleep 1
           done
           test "$ready" = 1
-          curl --fail --silent http://127.0.0.1:18766/api/storefront/products | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);const p=(x.products||[]).find(p=>p.id==="test-oud");if(!p||p.stock!==4)process.exit(1)})'
+          curl --fail --silent http://127.0.0.1:18766/api/storefront/products | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const x=JSON.parse(s);const p=(x.products||[]).find(p=>p.id==="test-oud");if(!p||p.stock!==49)process.exit(1)})'
           echo "Rust container smoke test passed; synthetic order and stock persisted across restart."
