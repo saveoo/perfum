@@ -112,3 +112,8 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 The Playwright suite now exercises the admin orders CSV export, customers CSV export, and customer detail response with associated orders using synthetic fixture data. Those browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The full workflow completed successfully, including Docker build, runtime-image exclusion, and synthetic persistent-volume restart/persistence verification.
 
 Altare remains unverified. No Altare service, platform secrets, persistent volume, domain routing, production database, or live deployment was accessed or changed.
+
+### Review submission compatibility migration
+
+Rust startup now also applies `0004_review_submissions.sql` after the legacy `reviews.user_id` and `reviews.order_id` columns are present. It adds a reservation table that enforces one review per customer/product without deleting historical review rows, including any duplicates already present in the legacy database. The reservation is linked to its review so a moderation deletion releases it. The migration must be included in the same protected-copy staging rehearsal as the other additive migrations.
+
