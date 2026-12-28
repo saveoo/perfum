@@ -62,7 +62,6 @@ staging copy, never a guessed production path):
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0001_order_idempotency.sql
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0002_legacy_compat.sql
 sqlite3 /protected/staging-copy/saja.db < rust/migrations/0003_notification_outbox.sql
-sqlite3 /protected/staging-copy/saja.db < rust/migrations/0004_review_submissions.sql
 sqlite3 /protected/staging-copy/saja.db \
   "SELECT name FROM sqlite_master WHERE type='table' AND name='order_idempotency';"
 ```
@@ -125,3 +124,6 @@ Rust startup now also applies `0004_review_submissions.sql` after the legacy `re
 [GitHub Actions run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) completed successfully at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. It passed Rust formatting, Clippy, all Rust tests including the 0004 legacy-review preservation test, release build, JavaScript checks, synthetic SQLite backup/restore, all seven Playwright desktop/mobile journeys, Docker production build, runtime-image exclusion and synthetic persistent-volume restart/persistence. [Playwright report](https://github.com/saveoo/perfum/actions/runs/52264912736/artifacts/18038465036).
 
 This remains a CI gate only. Altare service configuration, persistent storage, routing, health probes, platform secrets, off-host backup, log forwarding, protected legacy-database migration, actual Telegram delivery and rollback rehearsal remain unverified. No staging or production service was changed.
+
+
+The raw `0004_review_submissions.sql` file assumes `reviews.user_id` and `reviews.order_id` already exist. Rust startup ensures these compatibility columns before applying migration 0004. Do not run the 0004 SQL manually against an older schema until both columns have been confirmed or added in the isolated staging copy.
