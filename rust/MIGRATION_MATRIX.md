@@ -221,6 +221,6 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 
 ## Admin export and customer-detail E2E addendum — 2026-12-28
 
-Playwright coverage was extended to exercise the admin orders CSV export, customers CSV export, and customer detail endpoint (including its associated order list) using the synthetic browser fixture. These new browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The overall workflow was still completing its Docker stages when this note was written; do not treat this run as a full CI success until its final conclusion is success.
+Playwright coverage was extended to exercise the admin orders CSV export, customers CSV export, and customer detail endpoint (including its associated order list) using the synthetic browser fixture. These new browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The full workflow subsequently completed successfully, including the Docker build, runtime-image exclusion check, and synthetic persistent-volume restart/persistence test.
 
 This adds coverage for those three routes only. It does not certify all export filters, every CSV data edge case, Altare staging, production schema compatibility, or a live cutover.
