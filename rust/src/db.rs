@@ -274,11 +274,12 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(preserved_reviews, 2);
-        let review_reservations: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM review_submissions WHERE user_id=1 AND product_id='test-product'")
-                .fetch_one(&pool)
-                .await
-                .unwrap();
+        let review_reservations: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM review_submissions WHERE user_id=1 AND product_id='test-product'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         assert_eq!(review_reservations, 1);
         let duplicate_reservation = sqlx::query(
             "INSERT INTO review_submissions(user_id,product_id,review_id,created_at)
