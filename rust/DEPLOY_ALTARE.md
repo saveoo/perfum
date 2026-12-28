@@ -118,3 +118,10 @@ Altare remains unverified. No Altare service, platform secrets, persistent volum
 
 Rust startup now also applies `0004_review_submissions.sql` after the legacy `reviews.user_id` and `reviews.order_id` columns are present. It adds a reservation table that enforces one review per customer/product without deleting historical review rows, including any duplicates already present in the legacy database. The reservation is linked to its review so a moderation deletion releases it. The migration must be included in the same protected-copy staging rehearsal as the other additive migrations.
 
+
+
+## Full migration verification — 2026-12-28
+
+[GitHub Actions run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) completed successfully at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. It passed Rust formatting, Clippy, all Rust tests including the 0004 legacy-review preservation test, release build, JavaScript checks, synthetic SQLite backup/restore, all seven Playwright desktop/mobile journeys, Docker production build, runtime-image exclusion and synthetic persistent-volume restart/persistence. [Playwright report](https://github.com/saveoo/perfum/actions/runs/52264912736/artifacts/18038465036).
+
+This remains a CI gate only. Altare service configuration, persistent storage, routing, health probes, platform secrets, off-host backup, log forwarding, protected legacy-database migration, actual Telegram delivery and rollback rehearsal remain unverified. No staging or production service was changed.
