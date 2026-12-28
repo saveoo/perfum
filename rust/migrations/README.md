@@ -56,3 +56,8 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 - Docker production build, runtime image exclusion checks and synthetic persistent-volume container smoke test passed, including container restart and persisted stock.
 - HTTP request-ID middleware is now enabled. Each request receives a generated 128-bit hex `X-Request-ID` response header; caller-supplied IDs are replaced. The tracing span records method and request ID only (not URL/query/body), and the subscriber emits structured JSON logs.
 - No Altare service, production database, production traffic, real Telegram token or live deployment was accessed. Staging remains unverified.
+
+## One review per customer and product (0004)
+
+The Rust service applies `0004_review_submissions.sql` after ensuring legacy review columns exist. It creates a separate reservation ledger with a unique customer/product key and a foreign key to the selected review. Existing review rows are never deleted or rewritten; if historical duplicates exist, the earliest review receives the reservation while all prior records remain intact. Deleting a moderated review cascades its reservation so the customer may submit a replacement. Synthetic migration tests cover preservation of historical duplicate rows and rejection of a second reservation.
+
