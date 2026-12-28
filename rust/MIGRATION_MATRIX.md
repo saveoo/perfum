@@ -153,14 +153,14 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | `GET /api/admin/orders/{id}` | Same | Synthetic order details | Tested |
 | `PATCH /api/admin/orders/{id}` | Same | Synthetic status change | Tested |
 | `POST /api/admin/orders/{id}/notes` | Same | Internal note persisted/read back | Tested |
-| `GET /api/admin/orders/export` | Same | Export route exists; not exercised | Implemented |
+| `GET /api/admin/orders/export` | Same | CSV response, content type and export columns exercised by Playwright | Browser verified |
 | `GET /api/admin/orders/alerts` | Same | Route exists; not exercised | Implemented |
 | `GET/POST /api/admin/products` | Same | List and synthetic creation | Tested |
 | `PATCH/DELETE /api/admin/products/{id}` | Same | Synthetic edit/archive | Tested |
 | `POST /api/admin/upload` | Same | Synthetic image upload/read; spoofed MIME rejected | Tested |
 | `GET /api/admin/customers` | Same | Listing; no password/session/TOTP secrets returned | Tested |
-| `GET /api/admin/customers/{phone}` | Same | Detail route exists; not exercised | Implemented |
-| `GET /api/admin/customers/export` | Same | Export route exists; not exercised | Implemented |
+| `GET /api/admin/customers/{phone}` | Same | Customer detail and associated order list exercised by Playwright | Browser verified |
+| `GET /api/admin/customers/export` | Same | CSV response, content type and export columns exercised by Playwright | Browser verified |
 | `GET/POST /api/admin/coupons` | Same | Listing and synthetic creation | Tested |
 | `PATCH/DELETE /api/admin/coupons/{code}` | Same | Synthetic update/delete | Tested |
 | `GET /api/admin/messages` | Same | List page and endpoint | Browser verified |
@@ -217,3 +217,10 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 - Docker production build, runtime image exclusion checks and synthetic persistent-volume container smoke test passed, including container restart and persisted stock.
 - HTTP request-ID middleware is now enabled. Each request receives a generated 128-bit hex `X-Request-ID` response header; caller-supplied IDs are replaced. The tracing span records method and request ID only (not URL/query/body), and the subscriber emits structured JSON logs.
 - No Altare service, production database, production traffic, real Telegram token or live deployment was accessed. Staging remains unverified.
+
+
+## Admin export and customer-detail E2E addendum — 2026-12-28
+
+Playwright coverage was extended to exercise the admin orders CSV export, customers CSV export, and customer detail endpoint (including its associated order list) using the synthetic browser fixture. These new browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The overall workflow was still completing its Docker stages when this note was written; do not treat this run as a full CI success until its final conclusion is success.
+
+This adds coverage for those three routes only. It does not certify all export filters, every CSV data edge case, Altare staging, production schema compatibility, or a live cutover.
