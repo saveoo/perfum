@@ -55,7 +55,7 @@ INSERT INTO products
 VALUES
 ('test-oud','عود الاختبار','oud','عود وشرقي','اختبار','images/hero-oud.jpg',
  'زعفران وعنبر','عطر اختبار اصطناعي','زعفران','ورد','عنبر',
- 80,70,780,1290,5,1,'2026-12-27T00:00:00Z',0);
+ 80,70,780,1290,50,1,'2026-12-27T00:00:00Z',0);
 INSERT INTO coupons(code,percent,active,created_at,expires_at,usage_limit)
 VALUES('TEST10',10,1,'2026-12-27T00:00:00Z','',10);
 CREATE TABLE messages (
