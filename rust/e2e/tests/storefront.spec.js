@@ -1,6 +1,6 @@
 const { test, expect } = require("@playwright/test");
 
-test("storefront and checkout use the synthetic Rust backend", async ({ page }) => {
+test("storefront and checkout use the synthetic Rust backend", async ({ page }, testInfo) => {
   await page.goto("/index.html");
   await expect(page.locator("body")).toContainText("سَجَى");
 
@@ -34,8 +34,10 @@ test("storefront and checkout use the synthetic Rust backend", async ({ page }) 
   });
   expect(coupon.ok()).toBeTruthy();
 
+  const stockBeforeResponse = await page.request.get("/api/products/test-oud");
+  const stockBefore = (await stockBeforeResponse.json()).product.stock;
   const orderInput = {
-    idempotencyKey: "playwright-e2e-order-0001",
+    idempotencyKey: `playwright-e2e-order-${Date.now()}-${testInfo.retry}`,
     name: "عميل اختبار اصطناعي",
     phone: "01012345678",
     governorate: "الجيزة",
@@ -67,14 +69,14 @@ test("storefront and checkout use the synthetic Rust backend", async ({ page }) 
       ...orderInput,
       idempotencyKey: "playwright-e2e-oversell-0002",
       couponCode: "",
-      items: [{ id: "test-oud", size: "50", qty: 5 }]
+      items: [{ id: "test-oud", size: "50", qty: 51 }]
     }
   });
   expect(oversell.status()).toBe(400);
 
   const catalog = await page.request.get("/api/products/test-oud");
   expect(catalog.ok()).toBeTruthy();
-  expect((await catalog.json()).product.stock).toBe(49);
+  expect((await catalog.json()).product.stock).toBe(stockBefore - 1);
 
   const tracked = await page.request.get(
     `/api/orders/track?id=${firstBody.orderId}&phone=01012345678`
