@@ -54,7 +54,7 @@ pub async fn list(
         });
     }
     let already = if let Some(u) = &user {
-        sqlx::query("SELECT 1 FROM reviews WHERE product_id=? AND user_id=?")
+        sqlx::query("SELECT 1 FROM review_submissions WHERE product_id=? AND user_id=?")
             .bind(&product_id)
             .bind(u.id)
             .fetch_optional(&state.db)
@@ -123,18 +123,44 @@ pub async fn create(
             "التقييم متاح فقط لمن طلب هذا العطر واستلمه بالفعل.",
         ))?;
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, false);
-    let result=sqlx::query("INSERT INTO reviews(product_id,author,rating,comment,created_at,user_id,order_id) VALUES(?,?,?,?,?,?,?)")
- .bind(&product_id).bind(user.name).bind(input.rating).bind(comment).bind(now).bind(user.id).bind(order).execute(&state.db).await;
-    match result {
-        Ok(r) => Ok((
-            axum::http::StatusCode::CREATED,
-            Json(serde_json::json!({"id":r.last_insert_rowid(),"ok":true,"verifiedPurchase":true})),
-        )),
-        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
-            Err(AppError::Conflict("سبق أن أضفت تقييماً لهذا العطر."))
+    let mut tx = state.db.begin().await?;
+    let inserted = sqlx::query(
+        "INSERT INTO reviews(product_id,author,rating,comment,created_at,user_id,order_id)
+         VALUES(?,?,?,?,?,?,?)",
+    )
+    .bind(&product_id)
+    .bind(&user.name)
+    .bind(input.rating)
+    .bind(comment)
+    .bind(&now)
+    .bind(user.id)
+    .bind(order)
+    .execute(&mut *tx)
+    .await?;
+    let review_id = inserted.last_insert_rowid();
+    let reservation = sqlx::query(
+        "INSERT INTO review_submissions(user_id,product_id,review_id,created_at)
+         VALUES(?,?,?,?)",
+    )
+    .bind(user.id)
+    .bind(&product_id)
+    .bind(review_id)
+    .bind(&now)
+    .execute(&mut *tx)
+    .await;
+    if let Err(sqlx::Error::Database(error)) = reservation {
+        if error.is_unique_violation() {
+            return Err(AppError::Conflict("سبق أن أضفت تقييماً لهذا العطر."));
         }
-        Err(e) => Err(AppError::Database(e)),
+        return Err(AppError::Database(sqlx::Error::Database(error)));
+    } else if let Err(error) = reservation {
+        return Err(AppError::Database(error));
     }
+    tx.commit().await?;
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(serde_json::json!({"id":review_id,"ok":true,"verifiedPurchase":true})),
+    ))
 }
 async fn eligible_order(
     pool: &sqlx::SqlitePool,
