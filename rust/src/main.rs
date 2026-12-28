@@ -82,9 +82,14 @@ async fn main() -> anyhow::Result<()> {
     ] {
         match tokio::time::timeout(std::time::Duration::from_secs(15), worker).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::error!(worker = worker_name, %error, "background worker stopped with an error"),
+            Ok(Err(error)) => {
+                tracing::error!(worker = worker_name, %error, "background worker stopped with an error")
+            }
             Err(_) => {
-                tracing::warn!(worker = worker_name, "background worker did not stop before the 15-second shutdown deadline");
+                tracing::warn!(
+                    worker = worker_name,
+                    "background worker did not stop before the 15-second shutdown deadline"
+                );
                 worker.abort();
             }
         }
