@@ -178,3 +178,11 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 - Docker production build, runtime image exclusion checks and synthetic persistent-volume container smoke test passed, including container restart and persisted stock.
 - HTTP request-ID middleware is now enabled. Each request receives a generated 128-bit hex `X-Request-ID` response header; caller-supplied IDs are replaced. The tracing span records method and request ID only (not URL/query/body), and the subscriber emits structured JSON logs.
 - No Altare service, production database, production traffic, real Telegram token or live deployment was accessed. Staging remains unverified.
+
+## Verified-purchase review protection
+
+- Added additive migration `0004_review_submissions.sql`, which preserves every legacy review row and backfills one reservation per customer/product. Existing duplicate legacy reviews are retained; only the earliest review owns the active reservation.
+- New reviews insert the review and reservation in one SQLite transaction. The unique customer/product key rejects a second submission; transaction rollback prevents a rejected duplicate from leaving an orphan review row.
+- The reservation references its review with `ON DELETE CASCADE`, so deleting a moderated review releases the reservation.
+- Browser E2E now covers delivered-order eligibility, successful verified-purchase review, duplicate rejection, and moderation deletion. CI is required before calling this coverage verified.
+
