@@ -154,7 +154,7 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | `PATCH /api/admin/orders/{id}` | Same | Synthetic status change | Tested |
 | `POST /api/admin/orders/{id}/notes` | Same | Internal note persisted/read back | Tested |
 | `GET /api/admin/orders/export` | Same | CSV response, content type and export columns exercised by Playwright | Browser verified |
-| `GET /api/admin/orders/alerts` | Same | Route exists; not exercised | Implemented |
+| `GET /api/admin/orders/alerts` | Same | Endpoint response exercised by Playwright | Browser verified |
 | `GET/POST /api/admin/products` | Same | List and synthetic creation | Tested |
 | `PATCH/DELETE /api/admin/products/{id}` | Same | Synthetic edit/archive | Tested |
 | `POST /api/admin/upload` | Same | Synthetic image upload/read; spoofed MIME rejected | Tested |
