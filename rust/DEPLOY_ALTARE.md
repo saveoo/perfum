@@ -105,3 +105,10 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 - Docker production build, runtime image exclusion checks and synthetic persistent-volume container smoke test passed, including container restart and persisted stock.
 - HTTP request-ID middleware is now enabled. Each request receives a generated 128-bit hex `X-Request-ID` response header; caller-supplied IDs are replaced. The tracing span records method and request ID only (not URL/query/body), and the subscriber emits structured JSON logs.
 - No Altare service, production database, production traffic, real Telegram token or live deployment was accessed. Staging remains unverified.
+
+
+## Admin export and customer-detail browser coverage — 2026-12-28
+
+The Playwright suite now exercises the admin orders CSV export, customers CSV export, and customer detail response with associated orders using synthetic fixture data. Those browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The overall workflow was still completing Docker verification when this note was recorded; check its final conclusion before citing the full workflow as successful.
+
+Altare remains unverified. No Altare service, platform secrets, persistent volume, domain routing, production database, or live deployment was accessed or changed.
