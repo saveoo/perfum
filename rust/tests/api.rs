@@ -350,6 +350,80 @@ async fn customer_registration_login_state_and_logout_keep_cookie_contract() {
 }
 
 #[tokio::test]
+async fn customer_account_orders_are_scoped_to_the_authenticated_customer() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "CREATE TABLE users (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL,
+            password_hash TEXT NOT NULL, created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE customer_sessions (
+            token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL, expires_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TABLE orders (
+            id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, items_json TEXT NOT NULL,
+            total INTEGER NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL
+        )",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO users(id,name,email,password_hash,created_at) VALUES
+         (1,'العميل الأول','first@example.com','unused','2026-01-01'),
+         (2,'العميل الثاني','second@example.com','unused','2026-01-01')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO customer_sessions(token_hash,user_id,created_at,expires_at)
+         VALUES('cd725793f425d3197486c6c2d05f4b2844e1853098ccde12116e29a7dacb1b12',
+                1,'2026-01-01','2099-01-01')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO orders(id,user_id,items_json,total,status,created_at) VALUES
+         (101,1,'[{""id"":""oud""}]',500,'new','2026-12-27'),
+         (202,2,'[{""id"":""musk""}]',900,'new','2026-12-27')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let response = app(pool)
+        .oneshot(
+            Request::builder()
+                .uri("/api/account/orders")
+                .header("cookie", "saja_customer_session=customer-a-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 200);
+    let json = json_body(response).await;
+    assert_eq!(json["orders"].as_array().unwrap().len(), 1);
+    assert_eq!(json["orders"][0]["id"], 101);
+    assert_ne!(json["orders"][0]["id"], 202);
+}
+
+#[tokio::test]
 async fn admin_api_requires_a_valid_bearer_session_and_fails_closed_for_unknown_routes() {
     let pool = test_pool().await;
     let response = app(pool.clone())
