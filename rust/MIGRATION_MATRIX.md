@@ -88,7 +88,7 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | Checkout idempotency key | Implemented; persisted in session storage until a definitive response |
 | Request fingerprint | Implemented with SHA-256; key reuse with different payload is rejected |
 | Transactional ledger | Implemented in Rust; order, stock changes, status history, and replay response commit atomically |
-| SQLite schema migration | Additive migrations `0001`, `0002`, and `0003` applied automatically at startup; rehearse against a protected backup before cutover |
+| SQLite schema migration | Additive migrations `0001`–`0004` applied automatically at startup; rehearse against a protected backup before cutover |
 | Production rollout | Not performed; startup applies it automatically; rehearse startup and checkout against a protected backup before cutover |
 
 
@@ -169,7 +169,7 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | `GET /api/admin/newsletter/export` | Same | Export route not exercised | Implemented |
 | `DELETE /api/admin/newsletter/{id}` | Same | Route not exercised | Implemented |
 | `GET /api/admin/reviews` | Same | List page and endpoint | Browser verified |
-| `DELETE /api/admin/reviews/{id}` | Same | Route not exercised | Implemented |
+| `DELETE /api/admin/reviews/{id}` | Same | Browser verifies moderation deletion and reservation release | Browser verified |
 | `GET /api/admin/reports` | Same | Synthetic reports page/data | Browser verified |
 | `GET /api/admin/analytics` | Same | Synthetic analytics page/data | Browser verified |
 | `GET /api/admin/audit-log` | Same | Audit page and endpoint; role denial tested | Browser verified |
@@ -224,3 +224,8 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 Playwright coverage was extended to exercise the admin orders CSV export, customers CSV export, and customer detail endpoint (including its associated order list) using the synthetic browser fixture. These new browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The full workflow subsequently completed successfully, including the Docker build, runtime-image exclusion check, and synthetic persistent-volume restart/persistence test.
 
 This adds coverage for those three routes only. It does not certify all export filters, every CSV data edge case, Altare staging, production schema compatibility, or a live cutover.
+
+
+## Review submission migration and E2E update — 2026-12-28
+
+Migration `0004_review_submissions.sql` adds a separate unique reservation per customer/product. Existing review rows, including legacy duplicates, are preserved; the earliest historical review receives the reservation. New review creation writes the review and reservation in one transaction. Moderation deletion cascades the reservation. The new Playwright journey covers delivered-order eligibility, verified-purchase submission, duplicate rejection, contact intake, newsletter validation/idempotency, analytics event acceptance, and review deletion. The first CI attempt exposed missing uniqueness enforcement and shared-fixture stock depletion; both are addressed in the branch. Treat the updated tests as unverified until the latest workflow completes successfully.
