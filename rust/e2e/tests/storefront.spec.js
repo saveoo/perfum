@@ -164,6 +164,12 @@ test("administrator can operate every migrated non-employee module with syntheti
   const couponCode = `E2E${suffix.slice(-8)}`;
   const unauthorized = await page.request.get("/api/admin/orders");
   expect(unauthorized.status()).toBe(401);
+  const unauthorizedOrderExport = await page.request.get("/api/admin/orders/export");
+  expect(unauthorizedOrderExport.status()).toBe(401);
+  const unauthorizedCustomerExport = await page.request.get("/api/admin/customers/export");
+  expect(unauthorizedCustomerExport.status()).toBe(401);
+  const unauthorizedNewsletterExport = await page.request.get("/api/admin/newsletter/export");
+  expect(unauthorizedNewsletterExport.status()).toBe(401);
 
   const login = await page.request.post("/api/admin/login", {
     data: { password: "synthetic-admin-password" }
@@ -421,4 +427,127 @@ test("customer registers, logs out and logs back in through the account page", a
   await page.locator('#login-form button[type="submit"]').click();
   await expect(page.locator("#logout-btn")).toBeVisible();
   await expect(page.locator("#account-orders")).toBeVisible();
+});
+
+
+test("public contact, newsletter, analytics and verified-purchase reviews work end to end", async ({ page }, testInfo) => {
+  const suffix = `${Date.now()}-${testInfo.retry}`;
+  const email = `e2e-review-${suffix}@example.test`;
+  const registration = await page.request.post("/api/auth/register", {
+    data: {
+      name: "عميل تقييم اختبار",
+      email,
+      password: "Synthetic-E2E-Password-2026"
+    }
+  });
+  expect(registration.status()).toBe(201);
+
+  const order = await page.request.post("/api/orders", {
+    data: {
+      idempotencyKey: `verified-review-order-${suffix}`,
+      name: "عميل تقييم اختبار",
+      phone: "01012345678",
+      governorate: "الجيزة",
+      address: "عنوان اصطناعي لاختبار التقييم",
+      items: [{ id: "test-oud", size: "50", qty: 1 }]
+    }
+  });
+  expect(order.status()).toBe(201);
+  const orderId = (await order.json()).orderId;
+
+  const adminLogin = await page.request.post("/api/admin/login", {
+    data: { password: "synthetic-admin-password" }
+  });
+  expect(adminLogin.ok()).toBeTruthy();
+  const { token } = await adminLogin.json();
+  const adminApi = async (method, url, data) => page.request.fetch(url, {
+    method,
+    headers: { Authorization: `Bearer ${token}` },
+    ...(data === undefined ? {} : { data })
+  });
+
+  const delivered = await adminApi("PATCH", `/api/admin/orders/${orderId}`, {
+    status: "delivered",
+    note: "Synthetic delivered order for review eligibility"
+  });
+  expect(delivered.ok()).toBeTruthy();
+
+  const reviewsBefore = await page.request.get("/api/products/test-oud/reviews");
+  expect(reviewsBefore.ok()).toBeTruthy();
+  expect((await reviewsBefore.json()).canReview).toBeTruthy();
+
+  const review = await page.request.post("/api/products/test-oud/reviews", {
+    data: { rating: 5, comment: "تجربة اختبار اصطناعية ممتازة للمنتج." }
+  });
+  expect(review.status()).toBe(201);
+  expect((await review.json()).verifiedPurchase).toBeTruthy();
+
+  const reviewsAfter = await page.request.get("/api/products/test-oud/reviews");
+  const reviewState = await reviewsAfter.json();
+  expect(reviewState.alreadyReviewed).toBeTruthy();
+  expect(reviewState.canReview).toBeFalsy();
+
+  const duplicateReview = await page.request.post("/api/products/test-oud/reviews", {
+    data: { rating: 4, comment: "محاولة تقييم ثانية اصطناعية." }
+  });
+  expect(duplicateReview.status()).toBe(409);
+
+  const contact = await page.request.post("/api/contact", {
+    data: {
+      name: "عميل تواصل اصطناعي",
+      phone: "01012345678",
+      email: `contact-${suffix}@example.test`,
+      message: `رسالة تواصل اصطناعية لاختبار النظام ${suffix}`
+    }
+  });
+  expect(contact.status()).toBe(201);
+
+  const invalidNewsletter = await page.request.post("/api/newsletter", {
+    data: { email: "not-an-email" }
+  });
+  expect(invalidNewsletter.status()).toBe(400);
+  const newsletter = await page.request.post("/api/newsletter", {
+    data: { email }
+  });
+  expect(newsletter.status()).toBe(201);
+  const duplicateNewsletter = await page.request.post("/api/newsletter", {
+    data: { email }
+  });
+  expect(duplicateNewsletter.status()).toBe(201);
+
+  const analytics = await page.request.post("/api/analytics/event", {
+    data: {
+      visitorId: "123e4567-e89b-42d3-a456-426614174000",
+      path: "/shop.html",
+      type: "pageview"
+    }
+  });
+  expect(analytics.status()).toBe(202);
+
+  const adminReviews = await adminApi("GET", "/api/admin/reviews");
+  expect(adminReviews.ok()).toBeTruthy();
+  const createdReview = (await adminReviews.json()).reviews
+    .find((entry) => entry.comment === "تجربة اختبار اصطناعية ممتازة للمنتج.");
+  expect(createdReview).toBeTruthy();
+
+  const adminMessages = await adminApi("GET", "/api/admin/messages");
+  expect(adminMessages.ok()).toBeTruthy();
+  const createdMessage = (await adminMessages.json()).messages
+    .find((entry) => entry.message.includes(suffix));
+  expect(createdMessage).toBeTruthy();
+
+  const adminNewsletter = await adminApi("GET", "/api/admin/newsletter");
+  expect(adminNewsletter.ok()).toBeTruthy();
+  const createdSubscriber = (await adminNewsletter.json()).subscribers
+    .find((entry) => entry.email === email);
+  expect(createdSubscriber).toBeTruthy();
+
+  const deleteReview = await adminApi("DELETE", `/api/admin/reviews/${createdReview.id}`);
+  expect(deleteReview.ok()).toBeTruthy();
+  const deleteMessage = await adminApi("DELETE", `/api/admin/messages/${createdMessage.id}`);
+  expect(deleteMessage.ok()).toBeTruthy();
+  const deleteSubscriber = await adminApi(
+    "DELETE", `/api/admin/newsletter/${createdSubscriber.id}`
+  );
+  expect(deleteSubscriber.ok()).toBeTruthy();
 });
