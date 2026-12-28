@@ -275,6 +275,50 @@ test("administrator can operate every migrated non-employee module with syntheti
     expect(response.ok(), endpoint).toBeTruthy();
   }
 
+  const messagesResponse = await api("GET", "/api/admin/messages");
+  expect(messagesResponse.ok()).toBeTruthy();
+  const syntheticMessage = (await messagesResponse.json()).messages
+    .find((message) => message.message === "SYNTHETIC-E2E-MESSAGE");
+  expect(syntheticMessage).toBeTruthy();
+  const messageStatus = await api("PATCH", `/api/admin/messages/${syntheticMessage.id}`, {
+    status: "replied"
+  });
+  expect(messageStatus.ok()).toBeTruthy();
+  const updatedMessages = await api("GET", "/api/admin/messages");
+  expect((await updatedMessages.json()).messages
+    .find((message) => message.id === syntheticMessage.id).status).toBe("replied");
+  const deleteMessage = await api("DELETE", `/api/admin/messages/${syntheticMessage.id}`);
+  expect(deleteMessage.ok()).toBeTruthy();
+
+  const newsletterResponse = await api("GET", "/api/admin/newsletter");
+  expect(newsletterResponse.ok()).toBeTruthy();
+  const syntheticSubscriber = (await newsletterResponse.json()).subscribers
+    .find((subscriber) => subscriber.email === "newsletter-e2e@example.test");
+  expect(syntheticSubscriber).toBeTruthy();
+  const newsletterExport = await api("GET", "/api/admin/newsletter/export");
+  expect(newsletterExport.ok()).toBeTruthy();
+  expect(await newsletterExport.text()).toContain("newsletter-e2e@example.test");
+  const deleteSubscriber = await api(
+    "DELETE", `/api/admin/newsletter/${syntheticSubscriber.id}`
+  );
+  expect(deleteSubscriber.ok()).toBeTruthy();
+
+  const reviewsResponse = await api("GET", "/api/admin/reviews");
+  expect(reviewsResponse.ok()).toBeTruthy();
+  const syntheticReview = (await reviewsResponse.json()).reviews
+    .find((review) => review.comment === "SYNTHETIC-E2E-REVIEW");
+  expect(syntheticReview).toBeTruthy();
+  const deleteReview = await api("DELETE", `/api/admin/reviews/${syntheticReview.id}`);
+  expect(deleteReview.ok()).toBeTruthy();
+  const reviewsAfterDelete = await api("GET", "/api/admin/reviews");
+  expect((await reviewsAfterDelete.json()).reviews
+    .some((review) => review.id === syntheticReview.id)).toBeFalsy();
+
+  const auditLog = await api("GET", "/api/admin/audit-log");
+  expect(auditLog.ok()).toBeTruthy();
+  expect(JSON.stringify(await auditLog.json()))
+    .toContain("newsletter_subscriber_deleted");
+
   const staff = await api("GET", "/api/admin/staff");
   expect(staff.ok()).toBeTruthy();
   expect(JSON.stringify(await staff.json())).not.toMatch(/password_hash|totp_secret/i);

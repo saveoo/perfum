@@ -58,6 +58,13 @@ VALUES
  80,70,780,1290,5,1,'2026-12-27T00:00:00Z',0);
 INSERT INTO coupons(code,percent,active,created_at,expires_at,usage_limit)
 VALUES('TEST10',10,1,'2026-12-27T00:00:00Z','',10);
+INSERT INTO messages(name,phone,email,message,created_at,status,replied_at)
+VALUES('رسالة إدارة اصطناعية','01000000000','message-e2e@example.test',
+       'SYNTHETIC-E2E-MESSAGE','2026-12-27T00:00:00Z','new','');
+INSERT INTO newsletter(email,created_at)
+VALUES('newsletter-e2e@example.test','2026-12-27T00:00:00Z');
+INSERT INTO reviews(product_id,author,rating,comment,created_at)
+VALUES('test-oud','مراجع اختبار',5,'SYNTHETIC-E2E-REVIEW','2026-12-27T00:00:00Z');
 INSERT INTO settings(key,value) VALUES ('shipping_fee','60'),('free_shipping_threshold','800');
 SQL
 
