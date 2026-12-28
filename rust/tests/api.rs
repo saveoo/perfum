@@ -398,8 +398,8 @@ async fn customer_account_orders_are_scoped_to_the_authenticated_customer() {
     .unwrap();
     sqlx::query(
         "INSERT INTO orders(id,user_id,items_json,total,status,created_at) VALUES
-         (101,1,'[{""id"":""oud""}]',500,'new','2026-12-27'),
-         (202,2,'[{""id"":""musk""}]',900,'new','2026-12-27')",
+         (101,1,'[{\"id\":\"oud\"}]',500,'new','2026-12-27'),
+         (202,2,'[{\"id\":\"musk\"}]',900,'new','2026-12-27')",
     )
     .execute(&pool)
     .await
