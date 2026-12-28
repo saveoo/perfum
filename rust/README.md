@@ -177,4 +177,11 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 
 ## Verified-purchase review migration — 2026-12-28
 
-Rust startup applies `0004_review_submissions.sql` after ensuring legacy review columns. The additive reservation ledger enforces one active review per customer/product while preserving every existing review row, including historical duplicates. Review creation and reservation are transactional; deleting a moderated review releases its reservation. The expanded Playwright suite exercises verified-purchase eligibility, duplicate rejection, contact, newsletter, analytics and moderation behavior. The first expanded run exposed these gaps and the synthetic fixture stock-sharing issue; the fixes are in the current branch and remain subject to the latest CI result.
+Rust startup applies `0004_review_submissions.sql` after ensuring legacy review columns. The additive reservation ledger enforces one active review per customer/product while preserving every existing review row, including historical duplicates. Review creation and reservation are transactional; deleting a moderated review releases its reservation. The expanded Playwright suite exercises verified-purchase eligibility, duplicate rejection, contact, newsletter, analytics and moderation behavior. These fixes passed the full CI gate in run 52264912736.
+
+
+## Expanded CI verification — 2026-12-28
+
+[GitHub Actions run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) completed successfully at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. All seven Playwright desktop/mobile tests passed, along with Rust format, Clippy, unit/integration tests, release build, SQLite backup/restore, Docker production build, runtime image exclusion and synthetic persistent-volume restart/persistence. [Playwright artifact](https://github.com/saveoo/perfum/actions/runs/52264912736/artifacts/18038465036).
+
+This is still CI verification only. Altare configuration, protected legacy-database migration/restore, actual Telegram delivery, provider backups/log forwarding and rollback rehearsal have not been performed. Do not switch production based on CI alone.
