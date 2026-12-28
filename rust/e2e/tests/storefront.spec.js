@@ -185,6 +185,24 @@ test("administrator can operate every migrated non-employee module with syntheti
   const orderPage = await orderList.json();
   expect(orderPage.orders.length).toBeGreaterThan(0);
   const orderId = orderPage.orders[0].id;
+  const orderExport = await api("GET", "/api/admin/orders/export");
+  expect(orderExport.ok()).toBeTruthy();
+  expect(orderExport.headers()["content-type"]).toContain("text/csv");
+  expect(await orderExport.text()).toContain("customer_name,phone");
+
+  const customerExport = await api("GET", "/api/admin/customers/export");
+  expect(customerExport.ok()).toBeTruthy();
+  expect(customerExport.headers()["content-type"]).toContain("text/csv");
+  expect(await customerExport.text()).toContain("customer_name");
+
+  const customerPhone = orderPage.orders[0].phone;
+  expect(customerPhone).toBeTruthy();
+  const customerDetail = await api("GET", `/api/admin/customers/${encodeURIComponent(customerPhone)}`);
+  expect(customerDetail.ok()).toBeTruthy();
+  const customerRecord = (await customerDetail.json()).customer;
+  expect(customerRecord.phone).toBe(customerPhone);
+  expect(customerRecord.orders.length).toBeGreaterThan(0);
+
 
   const detail = await api("GET", `/api/admin/orders/${orderId}`);
   expect(detail.ok()).toBeTruthy();
