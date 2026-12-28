@@ -478,11 +478,18 @@ test("public contact, newsletter, analytics and verified-purchase reviews work e
   expect(reviewsBefore.ok()).toBeTruthy();
   expect((await reviewsBefore.json()).canReview).toBeTruthy();
 
-  const review = await page.request.post("/api/products/test-oud/reviews", {
-    data: { rating: 5, comment: "تجربة اختبار اصطناعية ممتازة للمنتج." }
-  });
-  expect(review.status()).toBe(201);
-  expect((await review.json()).verifiedPurchase).toBeTruthy();
+  const reviewAttempts = await Promise.all([
+    page.request.post("/api/products/test-oud/reviews", {
+      data: { rating: 5, comment: "تجربة اختبار اصطناعية ممتازة للمنتج." }
+    }),
+    page.request.post("/api/products/test-oud/reviews", {
+      data: { rating: 4, comment: "محاولة متزامنة اصطناعية ثانية." }
+    })
+  ]);
+  expect(reviewAttempts.map((response) => response.status()).sort((a, b) => a - b))
+    .toEqual([201, 409]);
+  const acceptedReview = reviewAttempts.find((response) => response.status() === 201);
+  expect((await acceptedReview.json()).verifiedPurchase).toBeTruthy();
 
   const reviewsAfter = await page.request.get("/api/products/test-oud/reviews");
   const reviewState = await reviewsAfter.json();
