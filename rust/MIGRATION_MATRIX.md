@@ -164,10 +164,10 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 | `GET/POST /api/admin/coupons` | Same | Listing and synthetic creation | Tested |
 | `PATCH/DELETE /api/admin/coupons/{code}` | Same | Synthetic update/delete | Tested |
 | `GET /api/admin/messages` | Same | List page and endpoint | Browser verified |
-| `PATCH/DELETE /api/admin/messages/{id}` | Same | Mutation routes not exercised | Implemented |
+| `PATCH/DELETE /api/admin/messages/{id}` | Same | Synthetic message status update and deletion exercised by Playwright | Browser verified |
 | `GET /api/admin/newsletter` | Same | List page and endpoint | Browser verified |
-| `GET /api/admin/newsletter/export` | Same | Export route not exercised | Implemented |
-| `DELETE /api/admin/newsletter/{id}` | Same | Route not exercised | Implemented |
+| `GET /api/admin/newsletter/export` | Same | CSV content includes the synthetic subscriber | Browser verified |
+| `DELETE /api/admin/newsletter/{id}` | Same | Synthetic subscriber deletion exercised by Playwright | Browser verified |
 | `GET /api/admin/reviews` | Same | List page and endpoint | Browser verified |
 | `DELETE /api/admin/reviews/{id}` | Same | Browser verifies moderation deletion and reservation release | Browser verified |
 | `GET /api/admin/reports` | Same | Synthetic reports page/data | Browser verified |
@@ -189,7 +189,7 @@ The Rust CI run passed formatting, Clippy, tests, and release compilation. This 
 - HTTP role-boundary coverage was added in run 52186912582; the full workflow, including Docker verification, completed successfully.
 - SQLite backup/restore/retention and Docker synthetic-volume restart/persistence checks passed in run 52186370152.
 
-This is not a complete equivalence certification. Export and several mutation routes remain implemented but not tested; employee writes are blocked pending approval; Altare staging, protected production-like migration, real Telegram delivery and rollback rehearsal remain unverified.
+This is not a complete equivalence certification. Export filters and every CSV edge case, admin settings writes, TOTP mutation, employee writes, Altare staging, protected production-like migration, real Telegram delivery and rollback rehearsal remain unverified.
 
 
 ### Python dependency audit
@@ -228,4 +228,9 @@ This adds coverage for those three routes only. It does not certify all export f
 
 ## Review submission migration and E2E update — 2026-12-28
 
-Migration `0004_review_submissions.sql` adds a separate unique reservation per customer/product. Existing review rows, including legacy duplicates, are preserved; the earliest historical review receives the reservation. New review creation writes the review and reservation in one transaction. Moderation deletion cascades the reservation. The new Playwright journey covers delivered-order eligibility, verified-purchase submission, duplicate rejection, contact intake, newsletter validation/idempotency, analytics event acceptance, and review deletion. The first CI attempt exposed missing uniqueness enforcement and shared-fixture stock depletion; both are addressed in the branch. Treat the updated tests as unverified until the latest workflow completes successfully.
+Migration `0004_review_submissions.sql` adds a separate unique reservation per customer/product. Existing review rows, including legacy duplicates, are preserved; the earliest historical review receives the reservation. New review creation writes the review and reservation in one transaction. Moderation deletion cascades the reservation. The new Playwright journey covers delivered-order eligibility, verified-purchase submission, duplicate rejection, contact intake, newsletter validation/idempotency, analytics event acceptance, and review deletion. The first CI attempt exposed missing uniqueness enforcement and shared-fixture stock depletion; both are addressed in the branch. The updated tests passed in [full CI run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. All seven Playwright desktop/mobile tests passed; Rust format, Clippy, tests, release build, SQLite backup/restore, Docker build, runtime-image exclusion and synthetic-volume restart/persistence checks also passed. [Playwright artifact](https://github.com/saveoo/perfum/actions/runs/52264912736/artifacts/18038465036). Altare and production staging remain unverified.
+
+
+## Full CI verification — 2026-12-28
+
+[Run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) completed successfully at `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. It verifies migration 0004, legacy duplicate-review preservation, duplicate-review rejection, reservation release after moderation deletion, contact/newsletter/analytics flows, admin exports and customer detail, the shared-fixture stock fix, all seven browser tests, Docker image exclusion and persistent-volume restart. This remains CI verification, not Altare staging or production migration approval.
