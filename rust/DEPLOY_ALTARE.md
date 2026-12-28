@@ -109,6 +109,6 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 
 ## Admin export and customer-detail browser coverage — 2026-12-28
 
-The Playwright suite now exercises the admin orders CSV export, customers CSV export, and customer detail response with associated orders using synthetic fixture data. Those browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The overall workflow was still completing Docker verification when this note was recorded; check its final conclusion before citing the full workflow as successful.
+The Playwright suite now exercises the admin orders CSV export, customers CSV export, and customer detail response with associated orders using synthetic fixture data. Those browser assertions passed in the E2E step of [CI run 52239018363](https://github.com/saveoo/perfum/actions/runs/52239018363) at commit `d5b8152f352f10734b62ec66abff9b6188edb55c`. The full workflow completed successfully, including Docker build, runtime-image exclusion, and synthetic persistent-volume restart/persistence verification.
 
 Altare remains unverified. No Altare service, platform secrets, persistent volume, domain routing, production database, or live deployment was accessed or changed.
