@@ -80,7 +80,7 @@ async fn main() -> anyhow::Result<()> {
         ("analytics-maintenance", &mut maintenance_worker),
         ("telegram-outbox", &mut notification_worker),
     ] {
-        match tokio::time::timeout(std::time::Duration::from_secs(15), worker).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(15), &mut *worker).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 tracing::error!(worker = worker_name, %error, "background worker stopped with an error")
