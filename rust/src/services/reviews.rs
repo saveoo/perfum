@@ -148,13 +148,12 @@ pub async fn create(
     .bind(&now)
     .execute(&mut *tx)
     .await;
-    if let Err(sqlx::Error::Database(error)) = reservation {
-        if error.is_unique_violation() {
+    match reservation {
+        Ok(_) => {}
+        Err(sqlx::Error::Database(error)) if error.is_unique_violation() => {
             return Err(AppError::Conflict("سبق أن أضفت تقييماً لهذا العطر."));
         }
-        return Err(AppError::Database(sqlx::Error::Database(error)));
-    } else if let Err(error) = reservation {
-        return Err(AppError::Database(error));
+        Err(error) => return Err(AppError::Database(error)),
     }
     tx.commit().await?;
     Ok((
