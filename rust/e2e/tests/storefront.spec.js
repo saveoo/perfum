@@ -516,6 +516,7 @@ test("public contact, newsletter, analytics and verified-purchase reviews work e
   expect(duplicateNewsletter.status()).toBe(201);
 
   const analytics = await page.request.post("/api/analytics/event", {
+    headers: { "user-agent": "Mozilla/5.0 Chrome/120.0.0.0 Safari/537.36" },
     data: {
       visitorId: "123e4567-e89b-42d3-a456-426614174000",
       path: "/shop.html",
