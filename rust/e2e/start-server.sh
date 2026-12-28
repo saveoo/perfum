@@ -58,6 +58,19 @@ VALUES
  80,70,780,1290,5,1,'2026-12-27T00:00:00Z',0);
 INSERT INTO coupons(code,percent,active,created_at,expires_at,usage_limit)
 VALUES('TEST10',10,1,'2026-12-27T00:00:00Z','',10);
+CREATE TABLE messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, created_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'new', replied_at TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE newsletter (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL
+);
+CREATE TABLE reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, author TEXT NOT NULL,
+  rating INTEGER NOT NULL, comment TEXT NOT NULL, created_at TEXT NOT NULL,
+  user_id INTEGER, order_id INTEGER
+);
 INSERT INTO messages(name,phone,email,message,created_at,status,replied_at)
 VALUES('رسالة إدارة اصطناعية','01000000000','message-e2e@example.test',
        'SYNTHETIC-E2E-MESSAGE','2026-12-27T00:00:00Z','new','');
