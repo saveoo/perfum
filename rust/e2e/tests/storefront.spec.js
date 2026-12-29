@@ -545,7 +545,7 @@ test("public contact, newsletter, analytics and verified-purchase reviews work e
   });
   expect(uploadImage.status()).toBe(201);
   const uploadedPath = (await uploadImage.json()).path;
-  expect(uploadedPath).toMatch(/^images\\/prod-[a-f0-9]{24}\\.png$/);
+  expect(uploadedPath).toMatch(/^images\/prod-[a-f0-9]{24}\.png$/);
   const uploadedAsset = await page.request.get(`/${uploadedPath}`);
   expect(uploadedAsset.status()).toBe(200);
   expect((await uploadedAsset.body()).subarray(0, 8).toString("hex"))
