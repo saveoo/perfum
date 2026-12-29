@@ -540,6 +540,17 @@ test("public contact, newsletter, analytics and verified-purchase reviews work e
     .find((entry) => entry.comment === "تجربة اختبار اصطناعية ممتازة للمنتج.");
   expect(createdReview).toBeTruthy();
 
+  const uploadImage = await adminApi("POST", "/api/admin/upload", {
+    dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/m0sAAAAASUVORK5CYII="
+  });
+  expect(uploadImage.status()).toBe(201);
+  const uploadedPath = (await uploadImage.json()).path;
+  expect(uploadedPath).toMatch(/^images\\/prod-[a-f0-9]{24}\\.png$/);
+  const uploadedAsset = await page.request.get(`/${uploadedPath}`);
+  expect(uploadedAsset.status()).toBe(200);
+  expect((await uploadedAsset.body()).subarray(0, 8).toString("hex"))
+    .toBe("89504e470d0a1a0a");
+
   const adminMessages = await adminApi("GET", "/api/admin/messages");
   expect(adminMessages.ok()).toBeTruthy();
   const createdMessage = (await adminMessages.json()).messages
