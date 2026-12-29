@@ -16,3 +16,4 @@ pub mod products;
 pub mod reports;
 pub mod reviews;
 pub mod settings;
+pub mod telegram_store;
