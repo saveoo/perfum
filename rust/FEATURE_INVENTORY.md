@@ -185,7 +185,7 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 - Added additive migration `0004_review_submissions.sql`, which preserves every legacy review row and backfills one reservation per customer/product. Existing duplicate legacy reviews are retained; only the earliest review owns the active reservation.
 - New reviews insert the review and reservation in one SQLite transaction. The unique customer/product key rejects a second submission; transaction rollback prevents a rejected duplicate from leaving an orphan review row.
 - The reservation references its review with `ON DELETE CASCADE`, so deleting a moderated review releases the reservation.
-- Browser E2E now covers delivered-order eligibility, successful verified-purchase review, duplicate rejection, and moderation deletion. CI is required before calling this coverage verified.
+- Browser E2E now covers delivered-order eligibility, successful verified-purchase review, duplicate rejection, and moderation deletion. Concurrent duplicate-review submissions and later duplicate rejection passed in full CI run 52265867392.
 
 
 
@@ -194,3 +194,12 @@ This addendum supersedes earlier CI status notes. [GitHub Actions run 5218827822
 [GitHub Actions run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) completed successfully at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. All seven Playwright desktop/mobile journeys passed, including contact, newsletter, analytics, verified-purchase reviews, duplicate-review protection, moderation deletion, admin CSV exports and customer detail. Rust format, Clippy, unit/integration tests, release build, synthetic SQLite backup/restore, Docker build, Python/database image exclusion, and persistent-volume restart/persistence also passed. [Playwright report artifact](https://github.com/saveoo/perfum/actions/runs/52264912736/artifacts/18038465036).
 
 No Altare service, protected production-like database, real Telegram credential, production traffic or live deployment was used. Staging and cutover remain unverified.
+
+
+## Latest CI verification — 2026-12-29
+
+[GitHub Actions run 52265867392](https://github.com/saveoo/perfum/actions/runs/52265867392) completed successfully on branch `migration/rust-backend` at commit `fc2ca68b18f550f10d84f0213126d28dbc257be5`. It reran the full workflow after the documentation and E2E updates: Rust formatting, Clippy, Rust tests, release build, JavaScript checks, SQLite backup/restore, all seven Playwright desktop/mobile journeys, Docker production build, Python/database exclusion, and synthetic persistent-volume restart/persistence. The Playwright report is available as [artifact 18036034501](https://github.com/saveoo/perfum/actions/runs/52265867392/artifacts/18036034501).
+
+The review E2E journey submits two review requests concurrently for the same synthetic customer/product and asserts exactly one `201 Created` and one `409 Conflict`, then verifies the accepted review is marked as a verified purchase and a later duplicate is rejected. This is CI evidence only; it does not replace staging verification.
+
+Altare account configuration, protected legacy database migration, actual Telegram delivery, off-host backups, log forwarding, and rollback rehearsal remain unverified. No live or staging service was accessed or changed.
