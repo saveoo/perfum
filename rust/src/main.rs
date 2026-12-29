@@ -1,7 +1,7 @@
 use anyhow::Context;
 use saja_perfumes::{
     config, db, routes,
-    services::{analytics, notifications},
+    services::{analytics, notifications, telegram_store},
 };
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
@@ -49,8 +49,15 @@ async fn main() -> anyhow::Result<()> {
     });
 
     let notification_pool = pool.clone();
+    let notification_shutdown = shutdown_rx.clone();
     let mut notification_worker = tokio::spawn(async move {
-        notifications::run_outbox(notification_pool, shutdown_rx).await;
+        notifications::run_outbox(notification_pool, notification_shutdown).await;
+    });
+
+    let store_bot_pool = pool.clone();
+    let store_bot_shutdown = shutdown_rx.clone();
+    let mut store_bot_worker = tokio::spawn(async move {
+        telegram_store::run_store_bot(store_bot_pool, store_bot_shutdown).await;
     });
 
     let state = routes::AppState { db: pool };
@@ -79,8 +86,9 @@ async fn main() -> anyhow::Result<()> {
     for (worker_name, worker) in [
         ("analytics-maintenance", &mut maintenance_worker),
         ("telegram-outbox", &mut notification_worker),
+        ("telegram-storefront", &mut store_bot_worker),
     ] {
-        match tokio::time::timeout(std::time::Duration::from_secs(15), &mut *worker).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(40), &mut *worker).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => {
                 tracing::error!(worker = worker_name, %error, "background worker stopped with an error")
@@ -88,7 +96,7 @@ async fn main() -> anyhow::Result<()> {
             Err(_) => {
                 tracing::warn!(
                     worker = worker_name,
-                    "background worker did not stop before the 15-second shutdown deadline"
+                    "background worker did not stop before the shutdown deadline"
                 );
                 worker.abort();
             }
