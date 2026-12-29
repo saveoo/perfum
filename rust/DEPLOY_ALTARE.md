@@ -127,3 +127,12 @@ This remains a CI gate only. Altare service configuration, persistent storage, r
 
 
 The raw `0004_review_submissions.sql` file assumes `reviews.user_id` and `reviews.order_id` already exist. Rust startup ensures these compatibility columns before applying migration 0004. Do not run the 0004 SQL manually against an older schema until both columns have been confirmed or added in the isolated staging copy.
+
+
+## Latest CI verification — 2026-12-29
+
+[GitHub Actions run 52265867392](https://github.com/saveoo/perfum/actions/runs/52265867392) completed successfully on branch `migration/rust-backend` at commit `fc2ca68b18f550f10d84f0213126d28dbc257be5`. It reran the full workflow after the documentation and E2E updates: Rust formatting, Clippy, Rust tests, release build, JavaScript checks, SQLite backup/restore, all seven Playwright desktop/mobile journeys, Docker production build, Python/database exclusion, and synthetic persistent-volume restart/persistence. The Playwright report is available as [artifact 18036034501](https://github.com/saveoo/perfum/actions/runs/52265867392/artifacts/18036034501).
+
+The review E2E journey submits two review requests concurrently for the same synthetic customer/product and asserts exactly one `201 Created` and one `409 Conflict`, then verifies the accepted review is marked as a verified purchase and a later duplicate is rejected. This is CI evidence only; it does not replace staging verification.
+
+Altare account configuration, protected legacy database migration, actual Telegram delivery, off-host backups, log forwarding, and rollback rehearsal remain unverified. No live or staging service was accessed or changed.
