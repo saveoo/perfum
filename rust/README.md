@@ -185,3 +185,12 @@ Rust startup applies `0004_review_submissions.sql` after ensuring legacy review 
 [GitHub Actions run 52264912736](https://github.com/saveoo/perfum/actions/runs/52264912736) completed successfully at commit `4b033034f2a10314b6fa3872adc9803b9a4e9d49`. All seven Playwright desktop/mobile tests passed, along with Rust format, Clippy, unit/integration tests, release build, SQLite backup/restore, Docker production build, runtime image exclusion and synthetic persistent-volume restart/persistence. [Playwright artifact](https://github.com/saveoo/perfum/actions/runs/52264912736/artifacts/18038465036).
 
 This is still CI verification only. Altare configuration, protected legacy-database migration/restore, actual Telegram delivery, provider backups/log forwarding and rollback rehearsal have not been performed. Do not switch production based on CI alone.
+
+
+## Latest CI verification — 2026-12-29
+
+[GitHub Actions run 52265867392](https://github.com/saveoo/perfum/actions/runs/52265867392) completed successfully on branch `migration/rust-backend` at commit `fc2ca68b18f550f10d84f0213126d28dbc257be5`. It reran the full workflow after the documentation and E2E updates: Rust formatting, Clippy, Rust tests, release build, JavaScript checks, SQLite backup/restore, all seven Playwright desktop/mobile journeys, Docker production build, Python/database exclusion, and synthetic persistent-volume restart/persistence. The Playwright report is available as [artifact 18036034501](https://github.com/saveoo/perfum/actions/runs/52265867392/artifacts/18036034501).
+
+The review E2E journey submits two review requests concurrently for the same synthetic customer/product and asserts exactly one `201 Created` and one `409 Conflict`, then verifies the accepted review is marked as a verified purchase and a later duplicate is rejected. This is CI evidence only; it does not replace staging verification.
+
+Altare account configuration, protected legacy database migration, actual Telegram delivery, off-host backups, log forwarding, and rollback rehearsal remain unverified. No live or staging service was accessed or changed.
